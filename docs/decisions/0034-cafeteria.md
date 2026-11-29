@@ -1,4 +1,4 @@
-# ADR-0029: The lobby and its cafeteria
+# ADR-0034: The lobby and its cafeteria
 
 Status: proposed (2026-11-23)
 

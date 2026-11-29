@@ -1,4 +1,4 @@
-# ADR-0028: Room equipment and the task board
+# ADR-0033: Room equipment and the task board
 
 Status: proposed (2026-11-23)
 

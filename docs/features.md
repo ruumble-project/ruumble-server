@@ -80,14 +80,14 @@ Avatars only work with Mumble server 1.5.x. From 1.6, Mumble's Ice `getTexture` 
 
 ### Task board and room equipment
 
-- **Equipment per room and corridor** ([ADR-0028](decisions/0028-room-equipment-and-task-board.md), #29): "Set up room" / "Set up floor" (Ruumble Client) has a tab **Equipment** with the board (always there), the binders (switchable, on by default) and the task board (off by default). Kept by the service, changed with Mumble's Write permission.
+- **Equipment per room and corridor** ([ADR-0033](decisions/0033-room-equipment-and-task-board.md), #29): "Set up room" / "Set up floor" (Ruumble Client) has a tab **Equipment** with the board (always there), the binders (switchable, on by default) and the task board (off by default). Kept by the service, changed with Mumble's Write permission.
 - **Task board:** asking for help in one line from inside the room, with chips (until a time, quick call, have a look) and `@` for a particular person. Everyone who may enter sees it, says **+1** and takes it on (one helper). Asker and helper finish it, the asker may say it solved itself, everyone involved reopens it, and the asker thanks the helper with a card (8 drawn motifs, own line, dice).
 - **In the floor plan:** the board in the door strip with orange cards and a flag while something waits: red while a request is less than 2 hours old, then green, waving after a time set per room; marks at the avatars (asking, helping); a click opens its sidebar.
 - **Notices on the room:** every change fades in as a plaque on the room's outer wall with the wall lighting up, for everyone who may enter, and goes as a line to the Mumble log of the people in the room and of those involved elsewhere. Entering a room with open requests shows one for that person. An asker whose helper left an hour ago is asked whether it is done. Done requests are cleared after a time set per room.
 
 ### Lobby and cafeteria
 
-- **The root channel is the lobby** ([ADR-0029](decisions/0029-cafeteria.md), #30), shown below the floors (they keep their numbers); everyone in it sits in its cafeteria: a fixed-size room at the top right with a counter and espresso machine, sofas over the corner, a round table and stools, one seat per person.
+- **The root channel is the lobby** ([ADR-0034](decisions/0034-cafeteria.md), #30), shown below the floors (they keep their numbers); everyone in it sits in its cafeteria: a fixed-size room at the top right with a counter and espresso machine, sofas over the corner, a round table and stools, one seat per person.
 - **Lit while someone is inside**, and seen from every floor: cones of light out of its north door and east window, and a chalkboard sign directly left of the tube mail button with the number of people; hovering names them, a click goes there. Inside, the sign leads back to the room one came from.
 - **The free part of the lobby** (#31): a wall clock with weekday and date, and a reception desk with a bell (Ruumble's website) and "BUG" and "IDEA" signs (GitHub's bug report and feature request forms), centred between the west wall and the cafeteria, each only where it fits (`model/lobby.ts`).
 
