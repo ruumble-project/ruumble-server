@@ -129,7 +129,7 @@ A foundation node, the real service, headless clients with the real plugin:
 
 ```sh
 pnpm -F @ruumble/web exec playwright test -c playwright.live.config.ts
-RUUMBLE_CLIENT=fedora pnpm -F @ruumble/web exec playwright test -c playwright.live.config.ts   # other client
+RUUMBLE_CLIENT=debian pnpm -F @ruumble/web exec playwright test -c playwright.live.config.ts   # other client
 ```
 
 Prerequisites: the local stack is running, the plugin is built, the client images exist. `setup.cjs` creates
@@ -137,7 +137,8 @@ channels but never deletes them; reset the node with `docker compose -f deploy/l
 The foundation has no UDP yet (foundation#5): clients send their voice through the TCP tunnel only after trying UDP
 for about 20 s, which the test for two clients waits for. Avatars are skipped until the foundation keeps them.
 
-On GitHub the live tests run as the workflow `.github/workflows/live.yml` with Ubuntu, Debian and Fedora clients; on
+On GitHub the live tests run as the workflow `.github/workflows/live.yml` with Ubuntu and Debian clients (Fedora's
+Mumble 1.4 is older than the foundation accepts, site office ADR-0030); on
 the branch it is started by hand: `gh workflow run live.yml --ref foundation-api` (input `foundation` for another
 foundation ref).
 

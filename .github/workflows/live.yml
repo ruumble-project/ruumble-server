@@ -24,7 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        client: [ubuntu, debian, fedora]
+        # Fedora ships Mumble 1.4, which the foundation turns away: it takes clients from 1.5 on (site office ADR-0030)
+        client: [ubuntu, debian]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
