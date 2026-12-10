@@ -6,6 +6,10 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ## [Unreleased]
 
+### Changed
+
+- **Foundation instead of Ice** (operators, branch `foundation-api`): the service reads the live state from its Ruumble Foundation node over the API socket (`FOUNDATION_SOCKET`, default `/run/ruumble/foundation.sock`) instead of polling Murmur through Ice; `ICE_*` and `SERVER_ID` are gone, `/healthz` reports `foundation` and `lastSnapshot` (site office ADR-0038)
+
 ## [0.42.2] - 2026-11-24
 
 ### Changed

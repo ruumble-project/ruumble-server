@@ -7,9 +7,8 @@ import type { BridgeToPlugin, BridgeToUi, Snapshot } from "@ruumble/protocol";
 import { Gate } from "../src/access.ts";
 import { Hub } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
-import { Poller } from "../src/poller.ts";
 import { normalizeStatus, StatusBook, statusRoutes } from "../src/status.ts";
-import { FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40);
 const MIN = 60_000;
@@ -119,7 +118,7 @@ describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
     let hub: Hub;
     const book = new StatusBook(null, { onChange: () => hub.rebroadcast() });
     hub = new Hub({ source, pairing, publicUrl: "http://r", addressCheck: "off", preview: false, statusOf: (h) => book.current(h) });
-    const poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     const plugins = Object.fromEntries(
       await Promise.all(
@@ -158,7 +157,7 @@ describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
     const source = new FakeSource();
     let lookups = 0;
     const hub = new Hub({ source, pairing: new Pairing(null), addressCheck: "off", preview: true, statusOf: () => (lookups++, null) });
-    await new Poller(source, { onChange: (s) => hub.setState(s) }).poll();
+    await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
     await hub.pluginConnected(recorder<BridgeToPlugin>().conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session: 7, certHash: A, pluginVersion: "0", paired: true }));
     const uis = [0, 1, 2, 3].map(() => recorder<BridgeToUi>());
     for (const ui of uis) hub.uiConnected(ui.conn, null);

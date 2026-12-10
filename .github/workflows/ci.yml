@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # foundation-api: the move onto the foundation API until production switches (site office ADR-0038)
+    branches: [main, foundation-api]
   pull_request:
   workflow_call: # from release.yml: a release is only built from a commit that passes CI
 

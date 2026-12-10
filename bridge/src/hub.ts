@@ -20,9 +20,8 @@ import {
   type UserStatus,
 } from "@ruumble/protocol";
 import { RateLimiter } from "./access.ts";
-import type { MumbleSource } from "./mumble.ts";
 import { newKeyText, pairingCodeText, type Pairing } from "./pairing.ts";
-import type { ServerState } from "./poller.ts";
+import type { LiveSource, ServerState } from "./foundation.ts";
 
 export interface Conn<T> {
   send(msg: T): void;
@@ -32,7 +31,7 @@ export interface Conn<T> {
 export type AddressCheck = "off" | "warn" | "enforce";
 
 export interface HubOptions {
-  source: MumbleSource;
+  source: Pick<LiveSource, "certHash">;
   pairing: Pairing;
   /** public base URL for pairing links, e.g. https://ruumble.example; unset: the address the plugin connected to */
   publicUrl?: string;

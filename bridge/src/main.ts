@@ -1,9 +1,7 @@
 /**
  * Ruumble service (AP5). Configuration via environment variables (ADR-0008):
  *
- *   ICE_HOST, ICE_PORT (6502), ICE_SECRET_READ   Ice of the Mumble server, only the read secret
- *   ICE_SECRET_READ_FILE                         alternatively: file containing the read secret (Docker secret)
- *   SERVER_ID                                    optional, else the first running server
+ *   FOUNDATION_SOCKET (/run/ruumble/foundation.sock)  the foundation node's API socket (site office ADR-0031, ADR-0038)
  *   PUBLIC_URL                                   optional base URL for pairing links; unset: the address the plugin connected to
  *   PORT (64080), HOST (0.0.0.0)                 HTTP/WebSocket
  *   WEB_DIST                                     built web UI (web/dist)
@@ -27,9 +25,9 @@
  *   BUILD_VERSION                                set by the image build: the exact build (git describe), shown instead of
  *                                                the package version under /api/version and in the log
  *
- * Board backup:  node dist/main.mjs backup <target-directory>  (needs only DATA_DIR, no Ice)
+ * Board backup:  node dist/main.mjs backup <target-directory>  (needs only DATA_DIR, no foundation)
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { watchClientRelease } from "./clientRelease.ts";
 import { basename, resolve } from "node:path";
 import fastifyStatic from "@fastify/static";
@@ -49,10 +47,9 @@ import { keepAlive } from "./keepalive.ts";
 import { keyRoutes } from "./keys.ts";
 import { maintenanceRoutes } from "./maintenance.ts";
 import { nudgeRoutes } from "./nudge.ts";
-import { IceMumbleSource } from "./mumble.ts";
+import { FoundationLive } from "./foundation.ts";
 import { originGuard } from "./origin.ts";
 import { Pairing } from "./pairing.ts";
-import { Poller } from "./poller.ts";
 import { StatusBook, statusRoutes } from "./status.ts";
 import { chatRoutes } from "./chat.ts";
 import { EquipmentBook, equipmentRoutes } from "./equipment.ts";
@@ -62,11 +59,6 @@ import { taskBoardRoutes } from "./taskboard/routes.ts";
 import { TubeMail, tubeRoutes } from "./tube.ts";
 
 const env = process.env;
-const required = (key: string) => {
-  const value = env[key];
-  if (!value) throw new Error(`Environment variable ${key} is missing`);
-  return value;
-};
 const bool = (key: string) => env[key] === "true" || env[key] === "1";
 /** TRUST_PROXY: false, true, or the proxy's addresses / CIDR ranges (ADR-0017) */
 function trustProxyOf(value: string | undefined): boolean | string[] {
@@ -75,14 +67,6 @@ function trustProxyOf(value: string | undefined): boolean | string[] {
   if (v === "true" || v === "1") return true;
   return v.split(",").map((a) => a.trim()).filter(Boolean);
 }
-const readSecret = (file: string) => {
-  try {
-    return readFileSync(file, "utf8").trim();
-  } catch (e) {
-    const denied = (e as NodeJS.ErrnoException).code === "EACCES";
-    throw new Error(`ICE_SECRET_READ_FILE ${file} cannot be read${denied ? ` by uid ${process.getuid?.()}: make the file readable (chmod 644)` : `: ${e}`}`);
-  }
-};
 
 /** a default of the building maintenance (ADR-0016): within the range admins may set, else the settings could not be saved */
 const settingDefault = (name: string, key: "retentionDays" | "quotaMB" | "tubeMailMbit", fallback: number) => {
@@ -103,10 +87,7 @@ if (process.argv[2] === "backup") {
 }
 
 const config = {
-  iceHost: required("ICE_HOST"),
-  icePort: Number(env.ICE_PORT ?? 6502),
-  iceSecret: env.ICE_SECRET_READ_FILE ? readSecret(env.ICE_SECRET_READ_FILE) : required("ICE_SECRET_READ"),
-  serverId: env.SERVER_ID ? Number(env.SERVER_ID) : undefined,
+  foundationSocket: env.FOUNDATION_SOCKET ?? "/run/ruumble/foundation.sock",
   publicUrl: env.PUBLIC_URL ? env.PUBLIC_URL.replace(/\/$/, "") : undefined,
   port: Number(env.PORT ?? 64080),
   host: env.HOST ?? "0.0.0.0",
@@ -133,24 +114,36 @@ const statuses: StatusBook = new StatusBook(resolve(dataDir, "statuses.json"), {
 // room equipment and the task board (#29): a change → everyone gets a new snapshot
 const equipment: EquipmentBook = new EquipmentBook(resolve(dataDir, "equipment.json"), () => hub.rebroadcast());
 const tasks: TaskBook = new TaskBook(resolve(dataDir, "taskboard.json"), { onChange: () => hub.rebroadcast() });
-let lastPoll = 0;
+/** the Watch on the foundation is open; when the last snapshot came; whether the node is outside the majority */
+let connected = false;
+let lastSnapshot = 0;
+let minority = false;
 let lastError: string | null = null;
 
-async function connectIce(): Promise<IceMumbleSource> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const source = await IceMumbleSource.connect({ host: config.iceHost, port: config.icePort, secret: config.iceSecret, serverId: config.serverId });
-      log("Ice connected", { host: config.iceHost, port: config.icePort });
-      return source;
-    } catch (e) {
-      lastError = String(e);
-      app.log.warn({ attempt, error: lastError }, "Ice unreachable, retrying in 5 s");
-      await new Promise((r) => setTimeout(r, 5000));
-    }
-  }
-}
-
-const source = await connectIce();
+// the live state from the foundation (ADR-0038): a snapshot after every change, opened again when it breaks
+const source: FoundationLive = new FoundationLive({
+  socket: config.foundationSocket,
+  onChange: (state) => {
+    lastSnapshot = Date.now();
+    lastError = null;
+    avatars.sync(state.users.flatMap((u) => (u.userId === null ? [] : [u.userId])));
+    store.syncChannels(state.channels);
+    hub.setState(state);
+  },
+  onConnected: (up) => {
+    connected = up;
+    if (up) log("Foundation connected", { socket: config.foundationSocket });
+    else app.log.warn({ socket: config.foundationSocket }, "Foundation connection lost, reconnecting");
+  },
+  onMinority: (outside) => {
+    minority = outside;
+    if (outside) app.log.warn("The foundation node is outside the majority: changes are refused until it is back");
+  },
+  onError: (e) => {
+    lastError = String(e);
+    app.log.warn({ error: lastError, socket: config.foundationSocket }, "Foundation unreachable, retrying");
+  },
+});
 const avatars: AvatarCache = new AvatarCache({ fetch: (id) => source.texture(id), onChange: () => hub.rebroadcast() });
 const hub: Hub = new Hub({
   source,
@@ -159,38 +152,14 @@ const hub: Hub = new Hub({
   addressCheck: config.addressCheck,
   preview: config.preview,
   log,
-  // access permissions only for paired sessions (ADR-0003)
-  onSessionsChanged: (sessions) => poller.watchSessions(sessions),
-  refresh: () => poller.poll(),
+  // the plugin may register before the snapshot with its session arrives
+  refresh: () => source.next(),
   avatarVersion: (id) => avatars.version(id),
   statusOf: (certHash) => statuses.current(certHash),
   equipment: () => equipment.all(),
   taskboards: () => equipment.withTaskBoard().map((channelId) => ({ channelId, summary: tasks.summary(channelId) })),
 });
-const poller: Poller = new Poller(source, {
-  onChange: (state) => {
-    avatars.sync(state.users.flatMap((u) => (u.userId === null ? [] : [u.userId])));
-    store.syncChannels(state.channels);
-    hub.setState(state);
-  },
-  onPolled: () => {
-    lastPoll = Date.now();
-    lastError = null;
-  },
-  onRestart: () => {
-    log("Mumble server restarted");
-    hub.serverRestarted();
-  },
-  onListenersUnreadable: (unreadable) => {
-    if (unreadable) app.log.warn("Mumble does not show who is listening in to the read secret (Mumble server 1.5): nobody sees listeners. Mumble server 1.6 or later shows them.");
-    else log("Mumble shows who is listening in again");
-  },
-  onError: (e) => {
-    lastError = String(e);
-    app.log.warn({ error: lastError }, "Query failed");
-  },
-});
-poller.start();
+source.start();
 
 // ---------------------------------------------------------------- HTTP
 
@@ -366,10 +335,9 @@ const cleanupTimer = setInterval(() => {
 }, 60 * 60_000);
 
 app.get("/healthz", async (_req, reply) => {
-  const healthy = Date.now() - lastPoll < 10_000;
-  return reply.code(healthy ? 200 : 503).send({
-    ice: healthy ? "ok" : "stale",
-    lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null,
+  return reply.code(connected ? 200 : 503).send({
+    foundation: connected ? (minority ? "minority" : "ok") : "lost",
+    lastSnapshot: lastSnapshot ? new Date(lastSnapshot).toISOString() : null,
     lastError,
     plugins: hub.pluginCount,
     mumbleServer: hub.serverVersion,
@@ -408,13 +376,12 @@ log("Ruumble started", { version: versions.service });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
-    poller.stop();
+    source.stop();
     clearInterval(cleanupTimer);
     clearInterval(taskTimer);
     statuses.close();
     store.close();
     await app.close();
-    await source.close();
     process.exit(0);
   });
 }

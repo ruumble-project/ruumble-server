@@ -3,14 +3,14 @@
  * (ADR-0014), keys (ADR-0015) and maintenance (ADR-0016), so a new route module cannot get it wrong.
  *
  * - `Gate`: the device token → the paired person → their connected Mumble session; Write permission on a channel
- *   (Mumble's ACL via Ice, asked anew for every request, never taken from the snapshot).
+ *   (Mumble's ACL, worked out by the foundation and taken from its latest live state).
  * - `RateLimiter`: sliding window per key (person or address); forgets keys without recent hits.
  * - `fail`: `{ error }` with the status from `API_ERROR_STATUS` (protocol).
  */
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { API_ERROR_STATUS, type BoardErrorCode } from "@ruumble/protocol";
 import type { Hub, Viewer } from "./hub.ts";
-import type { MumbleSource } from "./mumble.ts";
+import type { LiveSource } from "./foundation.ts";
 
 export type ApiErrorCode = BoardErrorCode;
 
@@ -18,7 +18,7 @@ export const fail = (reply: FastifyReply, error: ApiErrorCode) => reply.code(API
 
 export interface GateOptions {
   hub: Pick<Hub, "whoIs">;
-  source: Pick<MumbleSource, "canWrite">;
+  source: Pick<LiveSource, "canWrite">;
   /** device token from the cookie header → certificate hash of the paired person */
   certHashOf: (cookieHeader: string | undefined) => string | null;
 }

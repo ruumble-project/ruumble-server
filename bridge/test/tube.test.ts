@@ -4,9 +4,8 @@ import { TUBE_LIMITS, type BridgeToPlugin, type BridgeToUi, type Parcel } from "
 import { Gate } from "../src/access.ts";
 import { Hub, personIdOf } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
-import { Poller } from "../src/poller.ts";
 import { attachmentHeader, cleanName, Throttle, TubeMail, tubeRoutes, tubeText } from "../src/tube.ts";
-import { FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
 const anna = personIdOf(A), ben = personIdOf(B), clara = personIdOf(C);
@@ -23,7 +22,7 @@ describe("tube mail (ADR-0022)", () => {
     source.hashes[9] = C;
     const pairing = new Pairing(null);
     const hub = new Hub({ source, pairing, addressCheck: "off", preview: false });
-    await new Poller(source, { onChange: (s) => hub.setState(s) }).poll();
+    await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
     const plugins: Record<number, ReturnType<typeof recorder<BridgeToPlugin>>> = {};
     for (const [session, hash, locale] of [[7, A, "de"], [8, B, "en"]] as const) {
       plugins[session] = recorder<BridgeToPlugin>();

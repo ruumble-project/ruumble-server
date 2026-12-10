@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BridgeToPlugin, BridgeToUi } from "@ruumble/protocol";
 import { Hub } from "../src/hub.ts";
-import { formatAddress } from "../src/mumble.ts";
+import { formatAddress } from "../src/foundation.ts";
 import { CODE_REQUEST_INTERVAL_MS, CODE_REQUEST_TTL_MS, Pairing, newKeyText, pairingCodeText } from "../src/pairing.ts";
-import { Poller } from "../src/poller.ts";
-import { FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40);
 const hello = (session = 7, certHash = A, paired = false) => JSON.stringify({ v: 1, type: "hello", session, certHash, pluginVersion: "0.1.0", paired });
@@ -14,7 +13,7 @@ async function setup(opts: { preview?: boolean; addressCheck?: "off" | "warn" | 
   const source = new FakeSource();
   const pairing = new Pairing(null);
   const hub = new Hub({ source, pairing, publicUrl: "https://ruumble.test", addressCheck: opts.addressCheck ?? "warn", preview: opts.preview ?? false });
-  const poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+  const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
   await poller.poll();
   return { source, pairing, hub, poller };
 }
@@ -113,45 +112,49 @@ describe("Pairing with a code (ADR-0012)", () => {
   });
 });
 
-describe("Poller", () => {
-  it("reports only real changes and queries permissions only for paired sessions", async () => {
+describe("Live state from the foundation", () => {
+  it("every session's permissions, care for building admins, listeners by channel", async () => {
     const source = new FakeSource();
-    let changes = 0;
-    const poller = new Poller(source, { onChange: () => changes++ });
-    await poller.poll();
-    await poller.poll();
-    expect(changes).toBe(1);
-    expect(source.calls.filter((c) => c.startsWith("canEnter"))).toEqual([]);
-    poller.watchSessions([7]);
-    await poller.poll();
-    expect(poller.state?.canEnter.get(7)).toEqual({ "3": false });
-    expect(poller.state?.canListen.get(7)).toEqual({ "2": false });
-    source.users[1]!.selfMute = true;
-    await poller.poll();
-    expect(changes).toBe(3);
+    source.admins.add(8);
+    source.listening = { 7: [2, 3], 8: [2] };
+    const live = new FakeLive(source, { onChange: () => {} });
+    await live.poll();
+    const s = live.state!;
+    expect(s.canEnter.get(7)).toEqual({ "3": false });
+    expect(s.canEnter.get(8)).toEqual({});
+    expect(s.canListen.get(7)).toEqual({ "2": false });
+    expect(s.care.get(7)).toEqual([]);
+    expect(s.care.get(8)).toEqual([0, 1, 2, 3]);
+    expect(s.listeners).toEqual({ "2": [7, 8], "3": [7] });
+    expect(s.listenersReadable).toBe(true);
+    expect(s.info).toEqual({ name: "House", version: "1.6.870" });
+    expect(s.channels[0]).toEqual({ id: 0, parent: null, name: "Root", position: 0, links: [], temporary: false, description: "" });
+    expect(s.users[1]).toEqual({ ...source.users[1], address: "10.0.0.8" });
   });
 
-  it("listeners Mumble does not show to the read secret (Mumble 1.5): reported once per change, sent as listenersHidden", async () => {
+  it("Write per channel and certificate hashes come from the latest snapshot", async () => {
+    const source = new FakeSource();
+    source.writeOn = { 7: [2] };
+    const snap = source.snapshot();
+    expect(snap.users[0]!.permissions?.writeGranted).toEqual([2]);
+    expect(snap.users[0]!.certHash).toBe("a".repeat(40));
+  });
+
+  it("listeners hidden (Mumble 1.5 behind Ice): sent as listenersHidden", async () => {
     const { source, hub, pairing, poller } = await setup();
-    const reports: boolean[] = [];
-    const watched = new Poller(source, { onChange: (s) => hub.setState(s), onListenersUnreadable: (u) => reports.push(u) });
     source.listenersReadable = false;
-    for (let i = 0; i < 4; i++) await watched.poll();
-    expect(watched.state?.listenersReadable).toBe(false);
-    expect(reports).toEqual([true]);
+    await poller.poll();
     const { ui } = await pairedUi(hub, pairing);
     expect(ui.last("snapshot")?.listenersHidden).toBe(true);
     source.listenersReadable = true;
-    for (let i = 0; i < 3; i++) await watched.poll();
-    expect(reports).toEqual([true, false]);
-    expect(ui.last("snapshot")?.listenersHidden).toBeUndefined();
     await poller.poll();
+    expect(ui.last("snapshot")?.listenersHidden).toBeUndefined();
   });
 
   it("Mumble hides the listeners: the own listening a paired web UI reports is shown, only there and only while it lasts (#25)", async () => {
     const { source, hub, pairing, poller } = await setup();
     source.listenersReadable = false;
-    for (let i = 0; i < 3; i++) await poller.poll(); // the listeners are read every 3rd round
+    await poller.poll();
     expect(poller.state?.listenersReadable).toBe(false);
     const plugin = recorder<BridgeToPlugin>();
     await hub.pluginConnected(plugin.conn, "10.0.0.7").onMessage(hello(7, A, true));
@@ -175,16 +178,6 @@ describe("Poller", () => {
     handler.onMessage(JSON.stringify({ v: 1, type: "listening", channels: [2] }));
     expect(ui.last("snapshot")?.listeners).toEqual({});
   });
-
-  it("detects a restart by a smaller uptime", async () => {
-    const source = new FakeSource();
-    let restarts = 0;
-    const poller = new Poller(source, { onChange: () => {}, onRestart: () => restarts++ });
-    await poller.poll();
-    source.uptime = 3;
-    await poller.poll();
-    expect(restarts).toBe(1);
-  });
 });
 
 describe("Hub: Plugin", () => {
@@ -200,7 +193,7 @@ describe("Hub: Plugin", () => {
   it("without publicUrl the pairing link uses the address the plugin connected to", async () => {
     const source = new FakeSource();
     const hub = new Hub({ source, pairing: new Pairing(null), addressCheck: "off", preview: false });
-    const poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     const plugin = recorder<BridgeToPlugin>();
     await hub.pluginConnected(plugin.conn, "10.0.0.7", "http://192.168.1.10:64080").onMessage(hello());
@@ -251,7 +244,7 @@ describe("Hub: Plugin", () => {
   it("unknown session: query again first, then decide", async () => {
     const source = new FakeSource();
     const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "https://r.test", addressCheck: "off", preview: false, refresh: () => poller.poll() });
-    const poller: Poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+    const poller: FakeLive = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     source.users.push({ ...source.users[0]!, session: 9, name: "New" });
     source.hashes[9] = "d".repeat(40);
@@ -371,7 +364,6 @@ describe("Hub: web UI", () => {
     const { hub, pairing, poller } = await setup();
     const plugin = recorder<BridgeToPlugin>();
     await hub.pluginConnected(plugin.conn, "10.0.0.7").onMessage(hello(7, A, true));
-    poller.watchSessions([7]);
     await poller.poll();
     const { ui } = await pairedUi(hub, pairing);
     const snap = ui.last("snapshot")!;
@@ -399,7 +391,6 @@ describe("Hub: web UI", () => {
     const { hub, pairing, poller } = await setup();
     const plugin = recorder<BridgeToPlugin>();
     await hub.pluginConnected(plugin.conn, "10.0.0.7").onMessage(hello(7, A, true));
-    poller.watchSessions([7]);
     await poller.poll();
     const { ui, handler } = await pairedUi(hub, pairing);
     handler.onMessage(JSON.stringify({ v: 1, type: "command", id: "x", body: { cmd: "join", channel: 3 } }));
@@ -438,7 +429,7 @@ describe("Hub: web UI", () => {
     const source = new FakeSource();
     const pairing = new Pairing(null);
     const hub = new Hub({ source, pairing, publicUrl: "https://r.test", addressCheck: "off", preview: true, avatarVersion: (id) => (id === 1 ? "0123456789abcdef" : null) });
-    const poller = new Poller(source, { onChange: (st) => hub.setState(st) });
+    const poller = new FakeLive(source, { onChange: (st) => hub.setState(st) });
     await poller.poll();
     const ui = recorder<BridgeToUi>();
     hub.uiConnected(ui.conn, null);

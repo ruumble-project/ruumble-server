@@ -49,7 +49,7 @@ COPY bridge bridge
 COPY docs/whats-new docs/whats-new
 RUN pnpm -F @ruumble/web build && pnpm -F @ruumble/bridge build
 
-# only the runtime dependencies of the service (fastify, ice, better-sqlite3), for the target platform
+# only the runtime dependencies of the service (fastify, better-sqlite3), for the target platform
 FROM node:22-bookworm-slim AS deps
 WORKDIR /src
 RUN corepack enable
@@ -73,7 +73,6 @@ ENV NODE_ENV=production WEB_DIST=/app/web DATA_DIR=/data PORT=64080 PLUGIN_BUNDL
 WORKDIR /app
 COPY --from=deps /out/node_modules node_modules
 COPY --from=build /src/bridge/dist dist
-COPY --from=build /src/bridge/gen gen
 COPY --from=build /src/web/dist web
 COPY --from=plugin /out plugin
 COPY LICENSE THIRD_PARTY_NOTICES.md ./

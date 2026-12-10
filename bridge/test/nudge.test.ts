@@ -5,8 +5,7 @@ import { Gate } from "../src/access.ts";
 import { Hub } from "../src/hub.ts";
 import { nudgeRoutes, nudgeText } from "../src/nudge.ts";
 import { Pairing } from "../src/pairing.ts";
-import { Poller } from "../src/poller.ts";
-import { FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
 
@@ -21,7 +20,7 @@ describe("nudge (ADR-0020)", () => {
     source.hashes[9] = C;
     const pairing = new Pairing(null);
     const hub = new Hub({ source, pairing, addressCheck: "off", preview: false });
-    await new Poller(source, { onChange: (s) => hub.setState(s) }).poll();
+    await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
     const plugins: Record<number, ReturnType<typeof recorder<BridgeToPlugin>>> = {};
     for (const [session, hash, locale] of [[7, A, "de"], [8, B, "en"], [9, C, "de"]] as const) {
       if (session === 8 && o.benPlugin === false) continue;
@@ -82,7 +81,7 @@ describe("nudge (ADR-0020)", () => {
     const { nudge, hub, source } = await setup();
     expect((await nudge("anna", 8)).statusCode).toBe(409);
     source.users[1]!.selfDeaf = true;
-    await new Poller(source, { onChange: (s) => hub.setState(s) }).poll();
+    await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
     expect((await nudge("anna", 8)).statusCode).toBe(204);
   });
 

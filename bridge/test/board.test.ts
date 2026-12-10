@@ -17,8 +17,7 @@ import { boardRoutes } from "../src/board/routes.ts";
 import { BoardStore, MIGRATIONS } from "../src/board/store.ts";
 import { Hub } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
-import { Poller } from "../src/poller.ts";
-import { FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000040000000200806000000", "hex"); // 64×32
@@ -372,7 +371,7 @@ describe("REST /api/board", () => {
     source.admins.add(8);
     const { store } = tempStore();
     const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "http://r", addressCheck: "off", preview: false });
-    const poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     const plugins = { anna: recorder<BridgeToPlugin>(), ben: recorder<BridgeToPlugin>() };
     for (const [session, hash, rec] of [[7, A, plugins.anna], [8, B, plugins.ben]] as const) {
@@ -508,7 +507,6 @@ describe("REST /api/board", () => {
   it("copy to another room: only rooms the user may enter, with origin, notice there, ticks kept, reactions not", async () => {
     const { app, as, hub, plugins, poller, source, store, notified } = await setup();
     source.channels.push({ id: 4, parent: 1, name: "Meeting", position: 2, links: [], temporary: false }, { id: 6, parent: 1, name: "Temp", position: 3, links: [], temporary: true });
-    poller.watchSessions([7, 8]);
     await poller.poll();
     const post = (await app.inject({ method: "POST", url: "/api/board/posts", headers: as("ben"), payload: { kind: "text", text: "- [x] one\n- [ ] two" } })).json();
     await app.inject({ method: "PUT", url: `/api/board/posts/${post.id}/reactions/agree`, headers: as("anna") });
@@ -695,7 +693,7 @@ describe("REST /api/care (ADR-0014)", () => {
     const clock = { now: 1_000 * DAY };
     const { store } = tempStore({ orphanMinutes: 0, now: () => clock.now });
     const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "http://r", addressCheck: "off", preview: false });
-    const poller = new Poller(source, { onChange: (s) => { store.syncChannels(s.channels); hub.setState(s); } });
+    const poller = new FakeLive(source, { onChange: (s) => { store.syncChannels(s.channels); hub.setState(s); } });
     await poller.poll();
     const plugins = { anna: recorder<BridgeToPlugin>(), ben: recorder<BridgeToPlugin>() };
     for (const [session, hash, rec] of [[7, A, plugins.anna], [8, B, plugins.ben]] as const) {
@@ -716,7 +714,6 @@ describe("REST /api/care (ADR-0014)", () => {
   it("the snapshot names the channels the user may tend: everything for building admins, nothing otherwise", async () => {
     const { hub, poller, source } = await setup();
     source.writeOn[7] = [1, 2]; // Write on a floor and a room alone: no plant (ADR-0014)
-    poller.watchSessions([7, 8]); // main.ts: onSessionsChanged
     await poller.poll();
     const ben = recorder<BridgeToUi>(), anna = recorder<BridgeToUi>();
     hub.uiConnected(ben.conn, B);
@@ -940,7 +937,7 @@ describe("REST /api/maintenance (ADR-0016)", () => {
     source.admins.add(8);
     const { store } = tempStore();
     const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "http://r", addressCheck: "off", preview: false });
-    const poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     for (const [session, hash] of [[7, A], [8, B]] as const) {
       await hub.pluginConnected(recorder<BridgeToPlugin>().conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session, certHash: hash, pluginVersion: "0", paired: true }));

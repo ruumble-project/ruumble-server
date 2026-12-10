@@ -1,44 +1,87 @@
-import type { Channel } from "@ruumble/protocol";
-import type { Basics, MumbleSource } from "../src/mumble.ts";
+import { create } from "@bufbuild/protobuf";
+import type { Channel, User } from "@ruumble/protocol";
+import { stateOf, type LiveSource, type ServerState } from "../src/foundation.ts";
+import { SnapshotSchema, type Snapshot } from "../src/gen/ruumble/foundation/v1/live_pb.js";
 
-/** Fake Mumble server for poller and hub tests */
-export class FakeSource implements MumbleSource {
-  calls: string[] = [];
+type FakeUser = User & { address: string };
+
+/** IPv4 text as the 16 bytes the foundation sends */
+const bytesOf = (address: string) => (address ? Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, ...address.split(".").map(Number)]) : new Uint8Array());
+
+/** Fake building as the foundation would report it, for hub and route tests */
+export class FakeSource implements LiveSource {
   channels: Channel[] = [
     { id: 0, parent: null, name: "Root", position: 0, links: [], temporary: false },
     { id: 1, parent: 0, name: "1F", position: 0, links: [], temporary: false },
     { id: 2, parent: 1, name: "Office", position: 0, links: [], temporary: false },
     { id: 3, parent: 1, name: "Secret", position: 1, links: [], temporary: false },
   ];
-  users: Basics["users"] = [
+  users: FakeUser[] = [
     { session: 7, name: "Anna", channel: 1, selfMute: false, selfDeaf: false, mute: false, deaf: false, suppress: false, userId: 1, avatar: null, idleMinutes: 0, recording: false, address: "10.0.0.7" },
     { session: 8, name: "Ben", channel: 2, selfMute: false, selfDeaf: false, mute: false, deaf: false, suppress: false, userId: null, avatar: null, idleMinutes: 3, recording: true, address: "10.0.0.8" },
   ];
-  uptime = 100;
   hashes: Record<number, string> = { 7: "a".repeat(40), 8: "b".repeat(40) };
   denied: Record<number, number[]> = { 7: [3] };
-
-  async basics() { this.calls.push("basics"); return structuredClone({ channels: this.channels, users: this.users, uptime: this.uptime }); }
-  async serverInfo() { this.calls.push("info"); return { name: "House", version: "1.6.870" }; }
-  listenersReadable = true;
-  async listeners() { this.calls.push("listeners"); return this.listenersReadable ? {} : null; }
-  async canEnter(session: number, ids: number[]) {
-    this.calls.push(`canEnter:${session}`);
-    return Object.fromEntries(ids.filter((id) => this.denied[session]?.includes(id)).map((id) => [String(id), false]));
-  }
   listenDenied: Record<number, number[]> = { 7: [2] };
-  async canListen(session: number, ids: number[]) {
-    this.calls.push(`canListen:${session}`);
-    return Object.fromEntries(ids.filter((id) => this.listenDenied[session]?.includes(id)).map((id) => [String(id), false]));
-  }
-  async certHash(session: number) { return this.hashes[session] ?? null; }
+  /** session → channels it listens to */
+  listening: Record<number, number[]> = {};
   /** Write everywhere (admins) or only on these channels */
   admins = new Set<number>();
   writeOn: Record<number, number[]> = {};
-  async canWrite(session: number, channelId: number) { return this.admins.has(session) || !!this.writeOn[session]?.includes(channelId); }
   textures: Record<number, Uint8Array> = {};
+  /** false: as a Mumble 1.5 server behind Ice did, hide the listeners; kept while the hub still handles it */
+  listenersReadable = true;
+
+  /** what the foundation's Watch would send */
+  snapshot(): Snapshot {
+    return create(SnapshotSchema, {
+      server: { name: "House", version: "1.6.870" },
+      channels: this.channels.map((c) => ({ id: c.id, parent: c.parent ?? undefined, name: c.name, position: c.position, links: c.links, temporary: c.temporary, description: c.description ?? "" })),
+      users: this.users.map((u) => {
+        const write = this.admins.has(u.session) ? this.channels.map((c) => c.id) : (this.writeOn[u.session] ?? []);
+        return {
+          session: u.session,
+          certHash: this.hashes[u.session] ?? "",
+          userId: u.userId ?? undefined,
+          name: u.name,
+          channelId: u.channel,
+          mute: u.mute,
+          deaf: u.deaf,
+          suppress: u.suppress,
+          selfMute: u.selfMute,
+          selfDeaf: u.selfDeaf,
+          recording: u.recording,
+          idleMinutes: u.idleMinutes,
+          address: bytesOf(u.address),
+          listeningChannelIds: this.listening[u.session] ?? [],
+          node: 1,
+          permissions: { enterDenied: this.denied[u.session] ?? [], listenDenied: this.listenDenied[u.session] ?? [], writeRoot: write.includes(0), writeGranted: write },
+        };
+      }),
+    });
+  }
+
+  async certHash(session: number) { return this.hashes[session] ?? null; }
+  async canWrite(session: number, channelId: number) { return this.admins.has(session) || !!this.writeOn[session]?.includes(channelId); }
   async texture(userId: number) { return this.textures[userId] ?? null; }
-  async close() {}
+}
+
+/** stands in for the foundation's Watch: `poll()` delivers the fake's current snapshot */
+export class FakeLive {
+  state: ServerState | null = null;
+  private readonly source: FakeSource;
+  private readonly onChange: (state: ServerState) => void;
+
+  constructor(source: FakeSource, o: { onChange: (state: ServerState) => void }) {
+    this.source = source;
+    this.onChange = o.onChange;
+  }
+
+  async poll(): Promise<void> {
+    this.state = { ...stateOf(this.source.snapshot()), listenersReadable: this.source.listenersReadable };
+    if (!this.source.listenersReadable) this.state.listeners = {};
+    this.onChange(this.state);
+  }
 }
 
 /** Connection that collects sent messages */

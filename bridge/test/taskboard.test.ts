@@ -8,11 +8,10 @@ import { Gate } from "../src/access.ts";
 import { EquipmentBook, equipmentRoutes } from "../src/equipment.ts";
 import { Hub, personIdOf } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
-import { Poller } from "../src/poller.ts";
 import { FORGOTTEN_AFTER_MS, TaskBook } from "../src/taskboard/book.ts";
 import { forgottenText, taskText } from "../src/taskboard/notify.ts";
 import { taskBoardRoutes } from "../src/taskboard/routes.ts";
-import { FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
 const anna: TaskPerson = { person: personIdOf(A), name: "Anna" };
@@ -208,14 +207,13 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
       equipment: () => equipment.all(),
       taskboards: () => equipment.withTaskBoard().map((channelId) => ({ channelId, summary: tasks.summary(channelId) })),
     });
-    const poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     const plugins: Record<string, ReturnType<typeof recorder<BridgeToPlugin>>> = {};
     for (const [session, hash, locale] of [[7, A, "de"], [8, B, "en"], [9, C, "de"]] as const) {
       plugins[hash] = recorder<BridgeToPlugin>();
       await hub.pluginConnected(plugins[hash].conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session, certHash: hash, pluginVersion: "0", paired: true, locale }));
     }
-    poller.watchSessions([7, 8, 9]); // main.ts: onSessionsChanged
     await poller.poll();
     const cookie = Object.fromEntries([A, B, C].map((h, i) => [h, pairing.redeem(pairing.createCode(h, ["Anna", "Ben", "Cleo"][i]!))!]));
     const uis = Object.fromEntries([A, B, C].map((h) => [h, recorder<BridgeToUi>()]));

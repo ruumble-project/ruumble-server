@@ -1,0 +1,9 @@
+# Generates src/gen/ from proto/ (copies of the site office's spec/protocol, ADR-0038): buf generate in bridge/.
+# The generated code is committed, so building needs no buf.
+version: v2
+inputs:
+  - directory: proto
+plugins:
+  - local: ["node_modules/.bin/protoc-gen-es"]
+    out: src/gen
+    opt: [target=js+dts, import_extension=js]

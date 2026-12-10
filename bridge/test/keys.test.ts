@@ -5,8 +5,7 @@ import { Gate } from "../src/access.ts";
 import { Hub } from "../src/hub.ts";
 import { keyRoutes } from "../src/keys.ts";
 import { Pairing, deviceLabel } from "../src/pairing.ts";
-import { Poller } from "../src/poller.ts";
-import { FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40);
 const FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
@@ -49,7 +48,7 @@ describe("REST /api/keys (ADR-0015)", () => {
     source.admins.add(8); // Ben may tend the building
     const pairing = new Pairing(null);
     const hub = new Hub({ source, pairing, publicUrl: "http://r", addressCheck: "off", preview: false });
-    const poller = new Poller(source, { onChange: (s) => hub.setState(s) });
+    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     for (const [session, hash] of [[7, A], [8, B]] as const) {
       await hub.pluginConnected(recorder<BridgeToPlugin>().conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session, certHash: hash, pluginVersion: "0", paired: true }));
