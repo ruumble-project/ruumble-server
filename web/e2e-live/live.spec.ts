@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { elevator, gotoFloor, userMenu } from "../e2e/topbar.ts";
+import { gotoFloor, userMenu } from "../e2e/topbar.ts";
 import { loadBot, registerUser, serverVersion, solidPng, unregisterUser } from "./mumble-admin.ts";
 
 const root = new URL("../../", import.meta.url).pathname;
@@ -64,8 +64,9 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     expect(url).toMatch(/\/pair\?code=/);
     await page.goto(url);
     await expect(page).toHaveURL("http://127.0.0.1:64080/");
-    // freshly connected, Anna is in the root channel: the entrance, in the elevator (a dropdown of the top bar)
-    await expect((await elevator(page)).getByRole("region", { name: "Entrance" }).getByRole("img", { name: /Anna \(you\)/ })).toBeVisible();
+    // freshly connected, Anna is in the root channel: the lobby's cafeteria (#30)
+    await expect(page.getByRole("status", { name: /^You are here: Cafeteria/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Anna \(you\)/ })).toBeVisible();
     // the same link a second time: invalid
     const again = await page.request.get(url, { maxRedirects: 0 });
     expect(again.status()).toBe(400);
@@ -148,7 +149,7 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     ben = await page.context().browser()!.newContext();
     benPage = await ben.newPage();
     await benPage.goto(benUrl);
-    await expect((await elevator(benPage)).getByRole("region", { name: "Entrance" }).getByRole("img", { name: /Ben \(you\)/ })).toBeVisible({ timeout: 10_000 });
+    await expect(benPage.getByRole("img", { name: /Ben \(you\)/ })).toBeVisible({ timeout: 10_000 });
     await gotoFloor(benPage, "1st floor: DEVELOPMENT");
     await benPage.getByRole("button", { name: "Anna's office – enter" }).dblclick();
     await expect(benPage.getByRole("button", { name: "Anna's office – you are here" })).toBeVisible({ timeout: 5000 });
@@ -214,7 +215,8 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     await robo.connect();
     robo.send("UserState", { session: robo.session, texture: solidPng(64, [230, 120, 20]) });
     try {
-      const img = (await elevator(page)).getByRole("region", { name: "Entrance" }).locator("img");
+      await gotoFloor(page, /^Lobby: Cafeteria/);
+      const img = page.getByRole("button", { name: /^Cafeteria/ }).locator("img");
       await expect(img).toBeVisible({ timeout: 20_000 }); // poll 1 s + avatar fetch
       await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth), { timeout: 5000 }).toBe(64);
       const res = await page.request.get((await img.getAttribute("src")) as string);
@@ -246,7 +248,7 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     const { request } = JSON.parse(String(raw)) as { request: string };
     // Anna's client runs in German: the plugin passes the notice on in her language
     let code = "";
-    await expect.poll(() => (code = /Kopplungscode für einen Browser: (\d{3}) (\d{3})/.exec(mumbleLog("Anna"))?.slice(1).join("") ?? ""), { timeout: 5000 }).toMatch(/^\d{6}$/);
+    await expect.poll(() => (code = /Kopplungscode für einen Browser: (\d{3}) ?(\d{3})/.exec(mumbleLog("Anna"))?.slice(1).join("") ?? ""), { timeout: 5000 }).toMatch(/^\d{6}$/);
     expect((await stranger.request.post("/api/pair/confirm", { data: { request, code: "000000" === code ? "000001" : "000000" } })).status()).toBe(400);
     expect((await stranger.request.post("/api/pair/confirm", { data: { request, code } })).status()).toBe(200);
     await stranger.reload();
