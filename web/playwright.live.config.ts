@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Live test against deploy/local (real Mumble server, Ruumble service, headless clients with plugin).
+// Live test against deploy/local (a foundation node, Ruumble service, headless clients with plugin).
 //   docker compose -f deploy/local/docker-compose.yml up -d --build && (cd tools/live-test && node src/setup.cjs)
 //   pnpm -F @ruumble/web exec playwright test -c playwright.live.config.ts
 export default defineConfig({

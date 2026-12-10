@@ -1,33 +1,32 @@
-# Local live test: real Mumble server + Ruumble service (+ test clients with plugin, see run-client.sh).
-# FOR TESTS ONLY: fixed test secrets, Ice published on 127.0.0.1 (for setup and diagnostics).
+# Local live test: a Ruumble Foundation node + Ruumble service (+ test clients with plugin, see run-client.sh).
+# FOR TESTS ONLY: the foundation trusts the fixed test admin in tools/live-test/admin/ (its key is in the repo), and
+# tools/live-test/src/setup.cjs builds the test building as that admin over the Mumble protocol.
 #   docker compose -f deploy/local/docker-compose.yml up -d --build
+# The foundation is built from its repo; another branch or commit: FOUNDATION_REF=<ref> docker compose ...
 name: ruumble-local
 services:
-  mumble:
-    # different server version: MUMBLE_VERSION=v1.5.735 docker compose … (live tests in CI check several)
-    image: mumblevoip/mumble-server:${MUMBLE_VERSION:-v1.6.870}
-    environment:
-      MUMBLE_CONFIG_ICE: '"tcp -h 0.0.0.0 -p 6502"'
-      MUMBLE_CONFIG_ICESECRETREAD: s1-read-secret
-      MUMBLE_CONFIG_ICESECRETWRITE: s1-write-secret-only-for-setup
-      MUMBLE_CONFIG_REGISTERNAME: Acme HQ
-      MUMBLE_CONFIG_AUTOBANATTEMPTS: "0"
+  foundation:
+    build:
+      context: https://github.com/ruumble-project/ruumble-foundation.git#${FOUNDATION_REF:-main}
+    image: ruumble-foundation:local
+    command: ["-listen", ":64738", "-data", "/data", "-api", "/run/ruumble/foundation.sock", "-admins", "/admins.txt"]
     ports:
       - "127.0.0.1:64738:64738/tcp"
-      - "127.0.0.1:64738:64738/udp"
-      - "127.0.0.1:6502:6502"
     volumes:
-      - mumble-data:/data
+      - foundation-data:/data
+      - foundation-run:/run/ruumble
+      - ../../tools/live-test/admin/admins.txt:/admins.txt:ro
 
   ruumble:
     build:
       context: ../..
       dockerfile: deploy/Dockerfile
     image: ruumble:local
-    depends_on: [mumble]
+    depends_on: [foundation]
+    # the foundation's socket is 0660 for its group (ruumble-foundation's Dockerfile)
+    group_add: ["65532"]
     environment:
-      ICE_HOST: mumble
-      ICE_SECRET_READ: s1-read-secret
+      FOUNDATION_SOCKET: /run/ruumble/foundation.sock
       # the test clients reach the service as ruumble:64080, the browser as 127.0.0.1: different addresses
       PUBLIC_URL: http://127.0.0.1:64080
       ADDRESS_CHECK: enforce
@@ -35,7 +34,9 @@ services:
       - "127.0.0.1:64080:64080"
     volumes:
       - ruumble-data:/data
+      - foundation-run:/run/ruumble
 
 volumes:
-  mumble-data:
+  foundation-data:
+  foundation-run:
   ruumble-data:

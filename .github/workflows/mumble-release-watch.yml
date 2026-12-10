@@ -57,4 +57,4 @@ jobs:
           } > /tmp/body.md
           gh issue create --title "$title" --body-file /tmp/body.md
           # Check behaviour, not just the interfaces: live tests against the new release
-          gh workflow run live.yml -f mumble="$latest" || echo "Could not start the live tests"
+          gh workflow run live.yml || echo "Could not start the live tests"

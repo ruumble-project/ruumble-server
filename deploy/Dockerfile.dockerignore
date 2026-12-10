@@ -1,6 +1,7 @@
 **/node_modules
 **/dist
 **/gen
+!bridge/src/gen
 **/build
 **/test-results
 **/coverage

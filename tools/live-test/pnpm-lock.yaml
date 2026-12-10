@@ -8,16 +8,9 @@ importers:
 
   .:
     dependencies:
-      ice:
-        specifier: 3.7.110
-        version: 3.7.110
       protobufjs:
         specifier: ^7.4.0
         version: 7.6.6
-    devDependencies:
-      slice2js:
-        specifier: 3.7.110
-        version: 3.7.110
 
 packages:
 
@@ -51,21 +44,12 @@ packages:
   '@types/node@26.6.3':
     resolution: {integrity: sha512-dsqMQQoeTLqu9wynDD00q573mNzso3IdQOAfHRJqLCcmCFPoGo9A1bDpUcv/9tnKpErQWv9uKeGfl37EIS02Yg==}
 
-  ice@3.7.110:
-    resolution: {integrity: sha512-uLTQOUjcRKHTCmf5sMSrwCdvVsOPreCl1VotLK9gLSO3ZOrrbVsMdyghOGMc/R0DPxtLdHXwr3Xzvd3XXHO0Hg==}
-    engines: {node: '>=18'}
-
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
   protobufjs@7.6.6:
     resolution: {integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==}
     engines: {node: '>=12.0.0'}
-
-  slice2js@3.7.110:
-    resolution: {integrity: sha512-eZSokSttdF+I7sIt2/0WRQgSpmXhwN0FK0OtdcxLy54QLAgdf7EvsGr7uRvwCkAolK0F3tL2cW2XirmeaEHusg==}
-    engines: {node: '>=14.0.0'}
-    hasBin: true
 
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
@@ -96,8 +80,6 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
-  ice@3.7.110: {}
-
   long@5.3.2: {}
 
   protobufjs@7.6.6:
@@ -113,7 +95,5 @@ snapshots:
       '@protobufjs/utf8': 1.1.2
       '@types/node': 26.6.3
       long: 5.3.2
-
-  slice2js@3.7.110: {}
 
   undici-types@8.9.0: {}

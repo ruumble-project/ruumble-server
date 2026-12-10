@@ -1,19 +1,19 @@
 /**
- * Live test: real Mumble server (version via MUMBLE_VERSION in the local stack, default v1.6.870), Ruumble service in a container and headless Mumble clients with the
- * real Ruumble plugin. The web UI controls Anna's Mumble client; what is checked is what the server reports back.
+ * Live test: a Ruumble Foundation node, the Ruumble service in a container and headless Mumble clients with the
+ * real Ruumble plugin (deploy/local). The web UI controls Anna's Mumble client; what is checked is what the server reports back.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { elevator, gotoFloor, userMenu } from "../e2e/topbar.ts";
-import { loadBot, registerUser, serverVersion, solidPng, unregisterUser } from "./mumble-admin.ts";
+import { gotoFloor, userMenu } from "../e2e/topbar.ts";
+import { solidPng } from "./mumble-admin.ts";
 
 const root = new URL("../../", import.meta.url).pathname;
 /** `bridgeUrl = ""`: no fixed address, the plugin reads it from the root description (ADR-0010) */
 /** `lang`: system language of the client; the plugin writes its messages and receives notices in this language */
 const runClient = (distro: string, name: string, bridgeUrl = "http://ruumble:64080", lang = "de_DE.UTF-8") =>
   execFileSync(`${root}deploy/local/run-client.sh`, [distro, name], { env: { ...process.env, BRIDGE_URL: bridgeUrl, CLIENT_LANG: lang } });
-/** set the root description (test setup with write secret); `long`: over 128 characters → Mumble only sends a hash */
+/** set the root description (test setup as the test admin); `long`: over 128 characters → Mumble only sends a hash */
 const setRootDescription = (long: boolean) =>
   execFileSync("node", ["src/setup.cjs"], { cwd: `${root}tools/live-test`, env: { ...process.env, RUUMBLE_DESC_PAD: long ? "1" : "" } });
 const stopClient = (name: string) => execFileSync("docker", ["rm", "-f", `ruumble-client-${name}`]);
@@ -54,7 +54,6 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
 
   test.afterAll(async () => {
     await ben?.close();
-    await unregisterUser("Robo").catch(() => {});
     stopClient("Anna");
     try { stopClient("Ben"); } catch { /* not started */ }
   });
@@ -64,8 +63,9 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     expect(url).toMatch(/\/pair\?code=/);
     await page.goto(url);
     await expect(page).toHaveURL("http://127.0.0.1:64080/");
-    // freshly connected, Anna is in the root channel: the entrance, in the elevator (a dropdown of the top bar)
-    await expect((await elevator(page)).getByRole("region", { name: "Entrance" }).getByRole("img", { name: /Anna \(you\)/ })).toBeVisible();
+    // freshly connected, Anna is in the root channel: the lobby's cafeteria (#30)
+    await expect(page.getByRole("status", { name: /^You are here: Cafeteria/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /Anna \(you\)/ })).toBeVisible();
     // the same link a second time: invalid
     const again = await page.request.get(url, { maxRedirects: 0 });
     expect(again.status()).toBe(400);
@@ -148,18 +148,19 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     ben = await page.context().browser()!.newContext();
     benPage = await ben.newPage();
     await benPage.goto(benUrl);
-    await expect((await elevator(benPage)).getByRole("region", { name: "Entrance" }).getByRole("img", { name: /Ben \(you\)/ })).toBeVisible({ timeout: 10_000 });
+    await expect(benPage.getByRole("img", { name: /Ben \(you\)/ })).toBeVisible({ timeout: 10_000 });
     await gotoFloor(benPage, "1st floor: DEVELOPMENT");
     await benPage.getByRole("button", { name: "Anna's office – enter" }).dblclick();
     await expect(benPage.getByRole("button", { name: "Anna's office – you are here" })).toBeVisible({ timeout: 5000 });
     // Anna's web UI: Ben is in her room and talking (Anna's client hears him)
     await expect(page.getByRole("img", { name: /^Ben/ })).toBeVisible({ timeout: 5000 });
     // Ben's headless client sends the sine tone in bursts (~250 ms "talking" every ~2 s), so poll tightly:
-    // the ring must appear at least once.
+    // the ring must appear at least once. The foundation has no UDP yet (foundation#5): Mumble clients try UDP for
+    // about 20 s before they send their voice through the TCP tunnel, so wait for that.
     await page.waitForFunction(
       () => [...document.querySelectorAll('[role="img"]')].some((e) => e.getAttribute("aria-label") === "Ben, talking"),
       null,
-      { polling: 50, timeout: 10_000 },
+      { polling: 50, timeout: 40_000 },
     );
   });
 
@@ -201,31 +202,7 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
   });
 
   test("avatar from Mumble appears (AP9)", async () => {
-    const [major, minor] = await serverVersion();
-    test.skip(major > 1 || minor >= 6, "Mumble ≥ 1.6: Ice getTexture throws for registered users (bug in Mumble); Ruumble shows initials");
-    // registered test bot sets its avatar itself (like a Mumble client via "Change avatar")
-    const { Bot } = loadBot();
-    const first = new Bot("Robo");
-    await first.connect();
-    const userId = await registerUser("Robo", first.identity.sha1);
-    first.close();
-    await new Promise((r) => setTimeout(r, 500));
-    const robo = new Bot("Robo"); // same certificate → now registered
-    await robo.connect();
-    robo.send("UserState", { session: robo.session, texture: solidPng(64, [230, 120, 20]) });
-    try {
-      const img = (await elevator(page)).getByRole("region", { name: "Entrance" }).locator("img");
-      await expect(img).toBeVisible({ timeout: 20_000 }); // poll 1 s + avatar fetch
-      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth), { timeout: 5000 }).toBe(64);
-      const res = await page.request.get((await img.getAttribute("src")) as string);
-      expect(res.headers()["content-type"]).toBe("image/png");
-      // no pairing, no image
-      const anon = await page.context().browser()!.newContext();
-      expect((await anon.request.get(`http://127.0.0.1:64080/avatar/${userId}`)).status()).toBe(401);
-      await anon.close();
-    } finally {
-      robo.close();
-    }
+    test.skip(true, "The foundation keeps no avatars until the blob store comes (site office ADR-0036); Ruumble shows initials");
   });
 
   test("without pairing: notice instead of the building", async ({ browser }) => {
@@ -246,7 +223,7 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     const { request } = JSON.parse(String(raw)) as { request: string };
     // Anna's client runs in German: the plugin passes the notice on in her language
     let code = "";
-    await expect.poll(() => (code = /Kopplungscode für einen Browser: (\d{3}) (\d{3})/.exec(mumbleLog("Anna"))?.slice(1).join("") ?? ""), { timeout: 5000 }).toMatch(/^\d{6}$/);
+    await expect.poll(() => (code = /Kopplungscode für einen Browser: (\d{3}) ?(\d{3})/.exec(mumbleLog("Anna"))?.slice(1).join("") ?? ""), { timeout: 5000 }).toMatch(/^\d{6}$/);
     expect((await stranger.request.post("/api/pair/confirm", { data: { request, code: "000000" === code ? "000001" : "000000" } })).status()).toBe(400);
     expect((await stranger.request.post("/api/pair/confirm", { data: { request, code } })).status()).toBe(200);
     await stranger.reload();
@@ -272,15 +249,11 @@ test.describe.serial(`Address from the root description (${distro})`, () => {
     expect(await pairUrl("Dora")).toMatch(/\/pair\?code=/);
   });
 
-  test("long description: only after hovering once over the top channel", async () => {
+  test("long description: the foundation sends it whole, so the plugin finds the address at once", async () => {
+    // Murmur sent descriptions over 128 characters only as a hash, loaded when someone hovered over the top channel
+    // (ADR-0010); the foundation sends every description in full.
     setRootDescription(true);
     runClient(distro, "Emil", "");
-    const file = `${root}deploy/local/out/Emil/pair-url.txt`;
-    await new Promise((r) => setTimeout(r, 10_000));
-    expect(existsSync(file)).toBe(false); // Mumble has not loaded the text yet
-    // like a user: mouse over the top channel (the tooltip loads the description)
-    execFileSync("docker", ["exec", "ruumble-client-Emil", "bash", "-c",
-      "export DISPLAY=:99; xdotool mousemove 320 73; sleep 0.3; xdotool mousemove 322 74; sleep 2"]);
     expect(await pairUrl("Emil")).toMatch(/\/pair\?code=/);
   });
 });

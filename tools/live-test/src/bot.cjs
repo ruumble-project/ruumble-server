@@ -31,10 +31,26 @@ function certFor(name) {
   return { key: fs.readFileSync(key), cert: pem, sha1 };
 }
 
+/** The fixed test admin (admin/): deploy/local starts the foundation with its hash in -admins. TESTS ONLY. */
+function adminIdentity() {
+  const dir = path.join(__dirname, "../admin");
+  const cert = fs.readFileSync(path.join(dir, "setup-admin.crt"), "utf8");
+  return { key: fs.readFileSync(path.join(dir, "setup-admin.key")), cert, sha1: new crypto.X509Certificate(cert).fingerprint.replace(/:/g, "").toLowerCase() };
+}
+
 class Bot {
-  constructor(name, { host = "127.0.0.1", port = 64738 } = {}) {
-    Object.assign(this, { name, host, port, session: null, channels: new Map(), pings: [] });
-    this.identity = certFor(name);
+  constructor(name, { host = "127.0.0.1", port = 64738, identity } = {}) {
+    Object.assign(this, { name, host, port, session: null, channels: new Map(), channelStates: new Map(), pings: [], waiters: [] });
+    this.identity = identity ?? certFor(name);
+  }
+
+  /** resolves once pred() holds, checked after every message; rejects after ms */
+  until(pred, ms = 5000) {
+    if (pred()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const w = { pred, resolve, timer: setTimeout(() => { this.waiters = this.waiters.filter((x) => x !== w); reject(new Error(`${this.name}: timed out${this.lastDenied ? `, last denied: ${JSON.stringify(this.lastDenied)}` : ""}`)); }, ms) };
+      this.waiters.push(w);
+    });
   }
 
   connect() {
@@ -69,6 +85,9 @@ class Bot {
     if (type === "Reject") this.onReject?.(new Error(`Reject: ${m.reason}`));
     if (type === "Ping" && m.timestamp) this.pings.push(Date.now() - Number(m.timestamp));
     if (type === "PermissionDenied") this.lastDenied = m;
+    if (type === "ChannelState") this.channelStates.set(m.channelId, { ...this.channelStates.get(m.channelId), ...T.ChannelState.toObject(m) });
+    if (type === "ChannelRemove") this.channelStates.delete(m.channelId);
+    for (const w of [...this.waiters]) if (w.pred()) { clearTimeout(w.timer); this.waiters = this.waiters.filter((x) => x !== w); w.resolve(); }
   }
 
   send(type, obj) {
@@ -89,4 +108,4 @@ class Bot {
   close() { clearInterval(this.pingTimer); this.sock?.end(); }
 }
 
-module.exports = { Bot, certFor };
+module.exports = { Bot, certFor, adminIdentity };

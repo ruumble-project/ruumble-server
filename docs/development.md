@@ -96,9 +96,12 @@ The web UI, the plugin and the board notices speak German and English.
 - **Board notices** in the Mumble log: `bridge/src/board/notify.ts`, in the language each recipient's plugin reports (German if none is reported). The same applies to the pairing-code notice (`bridge/src/pairing.ts`); the error page of an invalid pairing link (`bridge/src/main.ts`) follows the browser's language.
 - **Browser tests:** `web/playwright.config.ts` and `web/playwright.live.config.ts` pin the browser locale to `en-US`, so tests match English texts. `web/e2e/i18n.spec.ts` covers the German UI (with a `de-DE` browser) and the language switch in both directions.
 
-## Local stack with a real Mumble
+## Local stack with a foundation node
 
-`deploy/local/` starts a Mumble server (default 1.6.870) with fixed **test** secrets and the Ruumble service:
+On the branch `foundation-api` (site office ADR-0038), `deploy/local/` starts a Ruumble Foundation node, built from
+its repo, and the Ruumble service, which reads the node through its API socket. The foundation trusts a fixed
+**test** admin (`tools/live-test/admin/`, key in the repo), and `setup.cjs` builds the test building as that admin
+over the Mumble protocol:
 
 ```sh
 docker compose -f deploy/local/docker-compose.yml up -d --build
@@ -107,29 +110,36 @@ docker compose -f deploy/local/docker-compose.yml up -d --build
 deploy/local/run-client.sh ubuntu Anna     # headless Mumble client with plugin; pairing link in deploy/local/out/Anna/pair-url.txt
 ```
 
-Build the client images once: see [tools/live-test/README.md](../tools/live-test/README.md).
+Build the client images once: see [tools/live-test/README.md](../tools/live-test/README.md). Without a local
+plugin build, take the plugin from the service image: `docker cp $(docker create ruumble:local):/app/plugin/. <dir>`,
+unzip the `.mumble_plugin` there and pass `PLUGIN_DIR=<dir>`.
 
 Environment variables for the local stack:
 
 | Variable | Used by | Default | Effect |
 |---|---|---|---|
-| `MUMBLE_VERSION` | `deploy/local/docker-compose.yml` | `v1.6.870` | Docker tag of `mumblevoip/mumble-server` |
+| `FOUNDATION_REF` | `deploy/local/docker-compose.yml` | `main` | branch, tag or commit of `ruumble-foundation` the node is built from |
 | `CLIENT_LANG` | `deploy/local/run-client.sh` | `de_DE.UTF-8` | `LANG` of the test client, and thus the plugin's language (e.g. `CLIENT_LANG=en_US.UTF-8`) |
 | `BRIDGE_URL` | `deploy/local/run-client.sh` | `http://ruumble:64080` | fixed service address for the plugin; empty = discover it from the root channel description |
 | `PLUGIN_DIR` | `deploy/local/run-client.sh` | `plugin/build` | directory with another plugin build |
 
 ## Live tests
 
-Real Mumble server, real service, headless clients with the real plugin:
+A foundation node, the real service, headless clients with the real plugin:
 
 ```sh
 pnpm -F @ruumble/web exec playwright test -c playwright.live.config.ts
 RUUMBLE_CLIENT=fedora pnpm -F @ruumble/web exec playwright test -c playwright.live.config.ts   # other client
 ```
 
-Prerequisites: the local stack is running, `plugin/build` is built, the client images exist. `setup.cjs` creates channels but never deletes them: if a local Mumble database still has channels from an older setup (the tests then fail looking for a floor), reset it with `docker compose -f deploy/local/docker-compose.yml down -v`. Another server version: `MUMBLE_VERSION=v1.5.735 docker compose -f deploy/local/docker-compose.yml up -d` (run `down -v` first; older servers cannot read the database of newer ones).
+Prerequisites: the local stack is running, the plugin is built, the client images exist. `setup.cjs` creates
+channels but never deletes them; reset the node with `docker compose -f deploy/local/docker-compose.yml down -v`.
+The foundation has no UDP yet (foundation#5): clients send their voice through the TCP tunnel only after trying UDP
+for about 20 s, which the test for two clients waits for. Avatars are skipped until the foundation keeps them.
 
-On GitHub the live tests run as the workflow `.github/workflows/live.yml`: weekly against servers 1.5.735, 1.6.870 and `latest` (Ubuntu client) and 1.6.870 with Debian and Fedora clients; also manually with any server tag, and after a new Mumble release (triggered by `mumble-release-watch.yml`).
+On GitHub the live tests run as the workflow `.github/workflows/live.yml` with Ubuntu, Debian and Fedora clients; on
+the branch it is started by hand: `gh workflow run live.yml --ref foundation-api` (input `foundation` for another
+foundation ref).
 
 ## Updating the Mumble interfaces
 
