@@ -4,10 +4,11 @@
  * who listens where, and each session's permissions (Enter, Listen, Write), which the foundation works out itself.
  */
 import { connect as netConnect } from "node:net";
-import { createClient, type Client } from "@connectrpc/connect";
+import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { Http2SessionManager, createConnectTransport } from "@connectrpc/connect-node";
-import type { Channel, User } from "@ruumble/protocol";
+import type { Channel, User, UserStatus } from "@ruumble/protocol";
 import { LiveService, type Snapshot } from "./gen/ruumble/foundation/v1/live_pb.js";
+import { statusOf } from "./status.ts";
 
 export interface ServerState {
   channels: Channel[];
@@ -24,6 +25,8 @@ export interface ServerState {
   /** session → channels whose stored data it may tend: every room, floor and the root channel for building admins
    * (Write on the root channel), none otherwise (ADR-0014) */
   care: Map<number, number[]>;
+  /** certificate hash → the person's current status (ADR-0018), from the foundation; expired ones are gone */
+  statuses: Map<string, UserStatus>;
 }
 
 /** What the rest of the service asks about sessions; answered from the latest snapshot. */
@@ -70,7 +73,10 @@ export function stateOf(snap: Snapshot): ServerState {
   const canEnter = new Map<number, Record<string, boolean>>();
   const canListen = new Map<number, Record<string, boolean>>();
   const care = new Map<number, number[]>();
+  const statuses = new Map<string, UserStatus>();
   for (const u of snap.users) {
+    const status = statusOf(u.status);
+    if (status && u.certHash) statuses.set(u.certHash, status);
     for (const ch of u.listeningChannelIds) (listeners[String(ch)] ??= []).push(u.session);
     canEnter.set(u.session, denied(u.permissions?.enterDenied ?? []));
     canListen.set(u.session, denied(u.permissions?.listenDenied ?? []));
@@ -99,6 +105,7 @@ export function stateOf(snap: Snapshot): ServerState {
     canEnter,
     canListen,
     care,
+    statuses,
   };
 }
 
@@ -120,6 +127,8 @@ export class FoundationLive implements LiveSource {
   private readonly o: FoundationOptions;
   private readonly client: Client<typeof LiveService>;
   private readonly session: Http2SessionManager;
+  /** the connection to the node, for the other services of the API (statuses) */
+  readonly transport: Transport;
   private abort = new AbortController();
   private snap: Snapshot | null = null;
   private minority: boolean | null = null;
@@ -129,8 +138,8 @@ export class FoundationLive implements LiveSource {
   constructor(o: FoundationOptions) {
     this.o = o;
     this.session = new Http2SessionManager("http://foundation", {}, { createConnection: () => netConnect(o.socket) });
-    const transport = createConnectTransport({ baseUrl: "http://foundation", httpVersion: "2", sessionManager: this.session });
-    this.client = createClient(LiveService, transport);
+    this.transport = createConnectTransport({ baseUrl: "http://foundation", httpVersion: "2", sessionManager: this.session });
+    this.client = createClient(LiveService, this.transport);
   }
 
   start(): void {

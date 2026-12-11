@@ -44,8 +44,6 @@ export interface HubOptions {
   refresh?: () => Promise<void>;
   /** version of a registered user's avatar image (AP9) */
   avatarVersion?: (userId: number | null) => string | null;
-  /** current status of a person (B, ADR-0018), by certificate hash */
-  statusOf?: (certHash: string) => UserStatus | null;
   /** equipment of the channels that were set up (#29) */
   equipment?: () => Record<string, Equipment>;
   /** task boards: channel and summary; each viewer gets those of the channels they may enter (#29) */
@@ -507,7 +505,7 @@ export class Hub {
     const statusOf = new Map<number, UserStatus>();
     for (const p of this.plugins.values()) {
       withPlugin.set(p.session, p.personId);
-      const status = this.opts.statusOf?.(p.certHash);
+      const status = s.statuses.get(p.certHash);
       if (status) statusOf.set(p.session, status);
     }
     // addresses never leave the service

@@ -1,6 +1,6 @@
 # ADR-0018: Status kept by the service
 
-Status: proposed (2026-10-05)
+Status: proposed (2026-10-05); storage moved to the foundation on the branch `foundation-api` (site office ADR-0038)
 
 ## Context
 Item B of the feature list: a short status such as "In a meeting until 2 pm", shown prominently at the avatar, with an expiry. The plan was to store it as a marked first line of the Mumble comment, so plain Mumble clients see it too. That does not work: the plugin API's `requestSetLocalUserComment` only changes the local client's model and never reaches the server (docs/features.md, B). Writing the comment via Ice needs the write secret and contradicts ADR-0002.
@@ -8,7 +8,7 @@ Item B of the feature list: a short status such as "In a meeting until 2 pm", sh
 ## Decision
 | Topic | Decision |
 |---|---|
-| **Storage** | The service keeps the status, by certificate hash (the stable key of the pairing, ADR-0004), in `statuses.json` in `DATA_DIR`, like `tokens.json`. Per person: the current status (`text`, `until`) and the last five texts used, newest first, without duplicates. |
+| **Storage** | The service keeps the status, by certificate hash (the stable key of the pairing, ADR-0004), in `statuses.json` in `DATA_DIR`, like `tokens.json` (with the foundation: its `StatusService`, through Raft, site office ADR-0038). Per person: the current status (`text`, `until`) and the last five texts used, newest first, without duplicates. |
 | **Text** | Free text, one line (line breaks and control characters become spaces), at most 80 characters, shown as plain text. |
 | **Expiry** | 2 hours by default; the dialog offers 30 minutes, 1, 2, 4 and 8 hours or "never"; the API accepts 1 minute to 7 days or `null`. A timer in the service removes an expired status and sends new snapshots; the recent texts stay. The person can clear it at any time. |
 | **Who sees it** | Everyone who sees the building (also the preview), as `status` on the person in the snapshot. Only while the person's plugin is connected: the session is known by certificate hash only through the plugin. When the plugin comes back, everyone gets a new snapshot. |

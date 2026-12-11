@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import type { Channel, User } from "@ruumble/protocol";
+import type { Channel, User, UserStatus } from "@ruumble/protocol";
 import { stateOf, type LiveSource, type ServerState } from "../src/foundation.ts";
 import { SnapshotSchema, type Snapshot } from "../src/gen/ruumble/foundation/v1/live_pb.js";
 
@@ -29,6 +29,8 @@ export class FakeSource implements LiveSource {
   admins = new Set<number>();
   writeOn: Record<number, number[]> = {};
   textures: Record<number, Uint8Array> = {};
+  /** certificate hash → current status, as the foundation puts it on every user with that certificate */
+  statuses: Record<string, UserStatus> = {};
   /** false: as a Mumble 1.5 server behind Ice did, hide the listeners; kept while the hub still handles it */
   listenersReadable = true;
 
@@ -55,10 +57,16 @@ export class FakeSource implements LiveSource {
           address: bytesOf(u.address),
           listeningChannelIds: this.listening[u.session] ?? [],
           node: 1,
+          status: this.statusOf(this.hashes[u.session]),
           permissions: { enterDenied: this.denied[u.session] ?? [], listenDenied: this.listenDenied[u.session] ?? [], writeRoot: write.includes(0), writeGranted: write },
         };
       }),
     });
+  }
+
+  private statusOf(hash: string | undefined) {
+    const s = hash ? this.statuses[hash] : undefined;
+    return s ? { text: s.text, untilUnixMs: s.until === null ? undefined : BigInt(s.until) } : undefined;
   }
 
   async certHash(session: number) { return this.hashes[session] ?? null; }

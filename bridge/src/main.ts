@@ -5,8 +5,9 @@
  *   PUBLIC_URL                                   optional base URL for pairing links; unset: the address the plugin connected to
  *   PORT (64080), HOST (0.0.0.0)                 HTTP/WebSocket
  *   WEB_DIST                                     built web UI (web/dist)
- *   DATA_DIR (./data)                            device tokens, statuses, board, equipment and task board (tokens.json, statuses.json,
- *                                                board.sqlite, board/, equipment.json, taskboard.json)
+ *   DATA_DIR (./data)                            device tokens, board, equipment and task board (tokens.json,
+ *                                                board.sqlite, board/, equipment.json, taskboard.json); statuses are kept
+ *                                                by the foundation (site office ADR-0038)
  *   PLUGIN_BUNDLE, PLUGIN_BUNDLE_DIR             optional: .mumble_plugin for /download (file or directory)
  *   ADDRESS_CHECK (warn)                         off | warn | enforce (ADR-0004; behind hairpin NAT only warn works, P7)
  *   TRUST_PROXY (false)                          behind a reverse proxy: its address(es) or CIDR, comma-separated (then
@@ -50,7 +51,7 @@ import { nudgeRoutes } from "./nudge.ts";
 import { FoundationLive } from "./foundation.ts";
 import { originGuard } from "./origin.ts";
 import { Pairing } from "./pairing.ts";
-import { StatusBook, statusRoutes } from "./status.ts";
+import { FoundationStatuses, statusRoutes } from "./status.ts";
 import { chatRoutes } from "./chat.ts";
 import { EquipmentBook, equipmentRoutes } from "./equipment.ts";
 import { TaskBook } from "./taskboard/book.ts";
@@ -109,8 +110,6 @@ if (config.trustProxy === true) {
 }
 
 const pairing = new Pairing(resolve(dataDir, "tokens.json"));
-// statuses (B, ADR-0018): set, cleared or expired → everyone gets a new snapshot
-const statuses: StatusBook = new StatusBook(resolve(dataDir, "statuses.json"), { onChange: () => hub.rebroadcast() });
 // room equipment and the task board (#29): a change → everyone gets a new snapshot
 const equipment: EquipmentBook = new EquipmentBook(resolve(dataDir, "equipment.json"), () => hub.rebroadcast());
 const tasks: TaskBook = new TaskBook(resolve(dataDir, "taskboard.json"), { onChange: () => hub.rebroadcast() });
@@ -155,11 +154,12 @@ const hub: Hub = new Hub({
   // the plugin may register before the snapshot with its session arrives
   refresh: () => source.next(),
   avatarVersion: (id) => avatars.version(id),
-  statusOf: (certHash) => statuses.current(certHash),
   equipment: () => equipment.all(),
   taskboards: () => equipment.withTaskBoard().map((channelId) => ({ channelId, summary: tasks.summary(channelId) })),
 });
 source.start();
+// statuses (B, ADR-0018) are kept by the foundation and come with every snapshot (ADR-0038)
+const statuses = new FoundationStatuses(source.transport);
 
 // ---------------------------------------------------------------- HTTP
 
@@ -262,7 +262,7 @@ await app.register(keyRoutes, {
 });
 
 // the own status, shown to everyone at the avatar (B, ADR-0018)
-await app.register(statusRoutes, { book: statuses, gate });
+await app.register(statusRoutes, { statuses, gate });
 // nudge a deafened person in the own room (ADR-0020)
 await app.register(nudgeRoutes, { hub, gate });
 // direct messages between two people, wherever they are; passed on, never stored (ADR-0021)
@@ -325,8 +325,6 @@ const taskTimer = setInterval(() => {
   }
 }, 5 * 60_000);
 const cleanupTimer = setInterval(() => {
-  const forgotten = statuses.prune(); // statuses: entries unused for 90 days (ADR-0018)
-  if (forgotten) log("Statuses forgotten", { people: forgotten });
   const { removed, channels } = store.cleanup();
   if (removed) {
     log("Board cleaned up", { removed });
@@ -379,7 +377,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     source.stop();
     clearInterval(cleanupTimer);
     clearInterval(taskTimer);
-    statuses.close();
     store.close();
     await app.close();
     process.exit(0);

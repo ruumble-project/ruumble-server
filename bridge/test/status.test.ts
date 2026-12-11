@@ -1,125 +1,51 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import Fastify from "fastify";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BridgeToPlugin, BridgeToUi, Snapshot } from "@ruumble/protocol";
+import { describe, expect, it } from "vitest";
+import type { BridgeToPlugin, BridgeToUi, Snapshot, StatusView } from "@ruumble/protocol";
 import { Gate } from "../src/access.ts";
 import { Hub } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
-import { normalizeStatus, StatusBook, statusRoutes } from "../src/status.ts";
+import { FoundationStatuses, normalizeStatus, statusRoutes, type Statuses } from "../src/status.ts";
+import { StatusService, StatusViewSchema } from "../src/gen/ruumble/foundation/v1/status_pb.js";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40);
-const MIN = 60_000;
 
-afterEach(() => vi.useRealTimers());
-
-describe("StatusBook (B, ADR-0018)", () => {
-  it("set with an expiry, recent texts newest first without duplicates, at most five", () => {
-    let now = 1000;
-    const book = new StatusBook(null, { now: () => now });
-    expect(book.view(A)).toEqual({ current: null, recent: [] });
-    expect(book.set(A, "Lunch", 120)).toEqual({ current: { text: "Lunch", until: 1000 + 120 * MIN }, recent: ["Lunch"] });
-    for (const t of ["Meeting", "Focus", "Lunch", "Call", "Review", "Travel"]) book.set(A, t, null);
-    expect(book.view(A)).toEqual({ current: { text: "Travel", until: null }, recent: ["Travel", "Review", "Call", "Lunch", "Focus"] });
-    expect(book.current(B)).toBeNull();
-    now = 10 ** 12; // no expiry: stays
-    expect(book.current(A)?.text).toBe("Travel");
-    book.close();
-  });
-
-  it("clear keeps the recent texts; an expired status is gone", () => {
-    let now = 0;
-    const changes: number[] = [];
-    const book = new StatusBook(null, { now: () => now, onChange: () => changes.push(now) });
-    book.set(A, "Lunch", 30);
-    expect(book.clear(A)).toEqual({ current: null, recent: ["Lunch"] });
-    book.clear(A); // nothing to clear: no change
-    expect(changes).toEqual([0, 0]);
-    book.set(A, "Call", 30);
-    now = 30 * MIN;
-    expect(book.current(A)).toBeNull();
-    expect(book.expire()).toBe(true);
-    expect(book.view(A)).toEqual({ current: null, recent: ["Call", "Lunch"] });
-    book.close();
-  });
-
-  it("the timer removes expired statuses and reports the change", () => {
-    vi.useFakeTimers({ now: 0 });
-    const changes: number[] = [];
-    const book = new StatusBook(null, { onChange: () => changes.push(Date.now()) });
-    book.set(A, "Short", 1);
-    book.set(B, "Long", 60);
-    changes.length = 0;
-    vi.advanceTimersByTime(MIN + 100);
-    expect(changes).toHaveLength(1);
-    expect(book.current(A)).toBeNull();
-    expect(book.current(B)?.text).toBe("Long");
-    vi.advanceTimersByTime(60 * MIN);
-    expect(changes).toHaveLength(2);
-    expect(book.current(B)).toBeNull();
-    book.close();
-  });
-
-  it("is kept in the file and loaded again, expired ones removed", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "ruumble-status-")), "statuses.json");
-    let now = 0;
-    const one = new StatusBook(file, { now: () => now });
-    one.set(A, "Lunch", 60);
-    one.set(B, "Away", null);
-    one.close();
-    now = 2 * 60 * MIN;
-    const two = new StatusBook(file, { now: () => now });
-    expect(two.view(A)).toEqual({ current: null, recent: ["Lunch"] });
-    expect(two.current(B)).toEqual({ text: "Away", until: null });
-    expect(JSON.parse(readFileSync(file, "utf8"))[A].current).toBeNull();
-    two.close();
-    const broken = join(mkdtempSync(join(tmpdir(), "ruumble-status-")), "statuses.json");
-    expect(new StatusBook(broken).view(A)).toEqual({ current: null, recent: [] }); // missing file
-  });
-
-  it("prune: people without a status are forgotten after 90 days without a change, a running status stays", () => {
-    let now = 0;
-    const book = new StatusBook(null, { now: () => now });
-    book.set(A, "Lunch", 30);
-    book.clear(A);
-    book.set(B, "Away", null); // no expiry: kept however old
-    now = 89 * 24 * 60 * MIN;
-    expect(book.prune()).toBe(0);
-    now = 91 * 24 * 60 * MIN;
-    expect(book.prune()).toBe(1);
-    expect(book.view(A)).toEqual({ current: null, recent: [] });
-    expect(book.current(B)?.text).toBe("Away");
-    book.close();
-  });
-
-  it("entries from before the change time count from the start", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "ruumble-status-")), "statuses.json");
-    writeFileSync(file, JSON.stringify({ [A]: { current: null, recent: ["Old"] } }));
-    let now = 10 ** 12;
-    const book = new StatusBook(file, { now: () => now });
-    expect(book.prune()).toBe(0);
-    expect(JSON.parse(readFileSync(file, "utf8"))[A].updatedAt).toBe(10 ** 12); // kept across a restart
-    now += 91 * 24 * 60 * MIN;
-    expect(new StatusBook(file, { now: () => now }).prune()).toBe(1);
-    book.close();
-  });
-
-  it("one line with single spaces", () => {
-    expect(normalizeStatus("  In a\n meeting\t\u0007until 2  ")).toBe("In a meeting until 2");
-  });
-});
+/** stands in for the foundation's StatusService: keeps the statuses in the fake building and sends a new snapshot */
+class FakeStatuses implements Statuses {
+  recent: Record<string, string[]> = {};
+  private readonly source: FakeSource;
+  private readonly changed: () => Promise<void>;
+  constructor(source: FakeSource, changed: () => Promise<void>) {
+    this.source = source;
+    this.changed = changed;
+  }
+  async view(h: string): Promise<StatusView> {
+    return { current: this.source.statuses[h] ?? null, recent: this.recent[h] ?? [] };
+  }
+  async set(h: string, text: string, minutes: number | null): Promise<StatusView> {
+    const clean = normalizeStatus(text);
+    this.source.statuses[h] = { text: clean, until: minutes === null ? null : Date.now() + minutes * 60_000 };
+    this.recent[h] = [clean, ...(this.recent[h] ?? []).filter((r) => r !== clean)].slice(0, 5);
+    await this.changed();
+    return this.view(h);
+  }
+  async clear(h: string): Promise<StatusView> {
+    delete this.source.statuses[h];
+    await this.changed();
+    return this.view(h);
+  }
+}
 
 describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
   async function setup() {
     const source = new FakeSource();
     const pairing = new Pairing(null);
-    let hub: Hub;
-    const book = new StatusBook(null, { onChange: () => hub.rebroadcast() });
-    hub = new Hub({ source, pairing, publicUrl: "http://r", addressCheck: "off", preview: false, statusOf: (h) => book.current(h) });
-    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
-    await poller.poll();
+    const hub = new Hub({ source, pairing, publicUrl: "http://r", addressCheck: "off", preview: false });
+    const live = new FakeLive(source, { onChange: (s) => hub.setState(s) });
+    await live.poll();
+    const statuses = new FakeStatuses(source, () => live.poll());
     const plugins = Object.fromEntries(
       await Promise.all(
         ([[7, A], [8, B]] as const).map(async ([session, hash]) => {
@@ -131,15 +57,15 @@ describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
     );
     const anna = pairing.redeem(pairing.createCode(A, "Anna"))!;
     const app = Fastify();
-    await app.register(statusRoutes, { book, gate: new Gate({ hub, source, certHashOf: (cookie) => pairing.certHashOf(cookie) }), writesPerMinute: 3 });
+    await app.register(statusRoutes, { statuses, gate: new Gate({ hub, source, certHashOf: (cookie) => pairing.certHashOf(cookie) }), writesPerMinute: 3 });
     const ben = recorder<BridgeToUi>();
     hub.uiConnected(ben.conn, B);
     const statusIn = (r: typeof ben, session: number) => (r.last("snapshot") as Snapshot).users.find((u) => u.session === session)?.status;
-    return { app, anna, ben, plugins, statusIn, book, hub: hub! };
+    return { app, anna, ben, plugins, statusIn, hub, source, live };
   }
 
   it("set, everyone sees it at the person, cleared again", async () => {
-    const { app, anna, ben, statusIn, book } = await setup();
+    const { app, anna, ben, statusIn } = await setup();
     expect((await app.inject({ url: "/api/status" })).statusCode).toBe(401);
     const put = await app.inject({ method: "PUT", url: "/api/status", headers: { cookie: anna }, payload: { text: " Lunch ", minutes: 60 } });
     expect(put.statusCode).toBe(200);
@@ -150,25 +76,10 @@ describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
     const del = await app.inject({ method: "DELETE", url: "/api/status", headers: { cookie: anna } });
     expect(del.json()).toEqual({ current: null, recent: ["Lunch"] });
     expect(statusIn(ben, 7)).toBeUndefined();
-    book.close();
-  });
-
-  it("a rebroadcast builds the users once, not once per web UI", async () => {
-    const source = new FakeSource();
-    let lookups = 0;
-    const hub = new Hub({ source, pairing: new Pairing(null), addressCheck: "off", preview: true, statusOf: () => (lookups++, null) });
-    await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
-    await hub.pluginConnected(recorder<BridgeToPlugin>().conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session: 7, certHash: A, pluginVersion: "0", paired: true }));
-    const uis = [0, 1, 2, 3].map(() => recorder<BridgeToUi>());
-    for (const ui of uis) hub.uiConnected(ui.conn, null);
-    lookups = 0;
-    hub.rebroadcast();
-    expect(lookups).toBe(1); // one plugin, one lookup – for four web UIs
-    expect(uis.every((ui) => (ui.last("snapshot") as Snapshot).users.find((u) => u.session === 7)?.ruumble)).toBe(true);
   });
 
   it("invalid texts and durations, rate limit", async () => {
-    const { app, anna, book } = await setup();
+    const { app, anna } = await setup();
     const put = (payload: unknown) => app.inject({ method: "PUT", url: "/api/status", headers: { cookie: anna }, payload: payload as object });
     expect((await put({ text: "  \n ", minutes: 60 })).statusCode).toBe(400);
     expect((await put({ text: "x".repeat(81), minutes: 60 })).statusCode).toBe(400);
@@ -176,11 +87,10 @@ describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
     expect((await put({ text: "Lunch" })).statusCode).toBe(400);
     for (let i = 0; i < 3; i++) expect((await put({ text: `S${i}`, minutes: null })).statusCode).toBe(200);
     expect((await put({ text: "S4", minutes: null })).statusCode).toBe(429);
-    book.close();
   });
 
   it("shown only while the plugin is connected, like \"uses Ruumble\"; everyone learns when it comes back", async () => {
-    const { app, anna, ben, plugins, statusIn, book, hub } = await setup();
+    const { app, anna, ben, plugins, statusIn, hub } = await setup();
     await app.inject({ method: "PUT", url: "/api/status", headers: { cookie: anna }, payload: { text: "Lunch", minutes: null } });
     const user = (session: number) => (ben.last("snapshot") as Snapshot).users.find((u) => u.session === session);
     expect(user(7)?.ruumble).toBe(true); // uses Ruumble: plugin connected
@@ -190,6 +100,54 @@ describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
     await hub.pluginConnected(recorder<BridgeToPlugin>().conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session: 7, certHash: A, pluginVersion: "0", paired: true }));
     expect(statusIn(ben, 7)).toEqual({ text: "Lunch", until: null });
     expect(user(7)?.ruumble).toBe(true);
-    book.close();
   });
+
+  it("a status that expires leaves with the foundation's next snapshot", async () => {
+    const { ben, statusIn, source, live } = await setup();
+    source.statuses[A] = { text: "Short", until: 1_900_000_000_000 };
+    await live.poll();
+    expect(statusIn(ben, 7)).toEqual({ text: "Short", until: 1_900_000_000_000 });
+    delete source.statuses[A];
+    await live.poll();
+    expect(statusIn(ben, 7)).toBeUndefined();
+  });
+});
+
+describe("FoundationStatuses: StatusService on the node", () => {
+  const requests: unknown[] = [];
+  const view = (current?: { text: string; untilUnixMs?: bigint }) => create(StatusViewSchema, { current, recent: current ? [current.text] : [] });
+  const transport = createRouterTransport(({ service }) => {
+    service(StatusService, {
+      getStatus: (req) => (requests.push(req), { view: view() }),
+      setStatus: (req) => {
+        requests.push(req);
+        if (req.text === "bad") throw new ConnectError("no", Code.InvalidArgument);
+        if (req.text === "down") throw new ConnectError("minority", Code.Unavailable);
+        return { view: view({ text: req.text, untilUnixMs: req.minutes === undefined ? undefined : 1_000n + BigInt(req.minutes) * 60_000n }) };
+      },
+      clearStatus: (req) => (requests.push(req), { view: create(StatusViewSchema, { recent: ["Lunch"] }) }),
+    });
+  });
+  const statuses = new FoundationStatuses(transport);
+
+  it("names the person as the actor, maps expiry and no expiry", async () => {
+    expect(await statuses.view(A)).toEqual({ current: null, recent: [] });
+    expect(await statuses.set(A, "Lunch", 2)).toEqual({ current: { text: "Lunch", until: 121_000 }, recent: ["Lunch"] });
+    expect(await statuses.set(A, "Away", null)).toEqual({ current: { text: "Away", until: null }, recent: ["Away"] });
+    expect(await statuses.clear(A)).toEqual({ current: null, recent: ["Lunch"] });
+    expect(requests.map((r) => (r as { actor: { certHash: string } }).actor.certHash)).toEqual([A, A, A, A]);
+    expect((requests[2] as { minutes?: number }).minutes).toBeUndefined();
+  });
+
+  it("refused as invalid → 400; the node unavailable → an error of the service", async () => {
+    const app = Fastify();
+    const gate = { certHash: () => A } as unknown as Gate;
+    await app.register(statusRoutes, { statuses, gate });
+    expect((await app.inject({ method: "PUT", url: "/api/status", payload: { text: "bad", minutes: null } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/api/status", payload: { text: "down", minutes: null } })).statusCode).toBe(500);
+  });
+});
+
+it("normalizeStatus: one line with single spaces", () => {
+  expect(normalizeStatus("  In a\n meeting\t\u0007until 2  ")).toBe("In a meeting until 2");
 });

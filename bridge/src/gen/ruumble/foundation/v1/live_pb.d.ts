@@ -9,6 +9,7 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import type { Message } from "@bufbuild/protobuf";
 import type { Actor, Position } from "./common_pb.js";
 import type { TaskEvent } from "./taskboard_pb.js";
+import type { UserStatus } from "./status_pb.js";
 
 /**
  * Describes the file ruumble/foundation/v1/live.proto.
@@ -297,6 +298,14 @@ export declare type User = Message<"ruumble.foundation.v1.User"> & {
    * @generated from field: ruumble.foundation.v1.Permissions permissions = 17;
    */
   permissions?: Permissions | undefined;
+
+  /**
+   * The status of the person with this certificate (StatusService), unset when none or expired. The node sends a new
+   * snapshot when a status expires.
+   *
+   * @generated from field: ruumble.foundation.v1.UserStatus status = 18;
+   */
+  status?: UserStatus | undefined;
 };
 
 /**
