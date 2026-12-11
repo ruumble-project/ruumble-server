@@ -155,12 +155,12 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
     // Anna's web UI: Ben is in her room and talking (Anna's client hears him)
     await expect(page.getByRole("img", { name: /^Ben/ })).toBeVisible({ timeout: 5000 });
     // Ben's headless client sends the sine tone in bursts (~250 ms "talking" every ~2 s), so poll tightly:
-    // the ring must appear at least once. The foundation has no UDP yet (foundation#5): Mumble clients try UDP for
-    // about 20 s before they send their voice through the TCP tunnel, so wait for that.
+    // the ring must appear at least once. Voice goes over UDP from the start (foundation#5); before that, clients
+    // tried UDP for about 20 s before they tunnelled their voice, so a short wait also shows that UDP works.
     await page.waitForFunction(
       () => [...document.querySelectorAll('[role="img"]')].some((e) => e.getAttribute("aria-label") === "Ben, talking"),
       null,
-      { polling: 50, timeout: 40_000 },
+      { polling: 50, timeout: 10_000 },
     );
   });
 

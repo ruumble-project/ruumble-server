@@ -134,8 +134,8 @@ RUUMBLE_CLIENT=debian pnpm -F @ruumble/web exec playwright test -c playwright.li
 
 Prerequisites: the local stack is running, the plugin is built, the client images exist. `setup.cjs` creates
 channels but never deletes them; reset the node with `docker compose -f deploy/local/docker-compose.yml down -v`.
-The foundation has no UDP yet (foundation#5): clients send their voice through the TCP tunnel only after trying UDP
-for about 20 s, which the test for two clients waits for. Avatars are skipped until the foundation keeps them.
+Voice goes over UDP (foundation#5), so the test for two clients expects Ben to be heard within 10 s; the local stack
+maps the UDP port as well. Avatars are skipped until the foundation keeps them.
 
 On GitHub the live tests run as the workflow `.github/workflows/live.yml` with Ubuntu and Debian clients (Fedora's
 Mumble 1.4 is older than the foundation accepts, site office ADR-0030); on

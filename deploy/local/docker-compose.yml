@@ -12,6 +12,7 @@ services:
     command: ["-listen", ":64738", "-data", "/data", "-api", "/run/ruumble/foundation.sock", "-admins", "/admins.txt"]
     ports:
       - "127.0.0.1:64738:64738/tcp"
+      - "127.0.0.1:64738:64738/udp"
     volumes:
       - foundation-data:/data
       - foundation-run:/run/ruumble
