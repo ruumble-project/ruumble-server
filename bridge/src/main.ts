@@ -5,9 +5,9 @@
  *   PUBLIC_URL                                   optional base URL for pairing links; unset: the address the plugin connected to
  *   PORT (64080), HOST (0.0.0.0)                 HTTP/WebSocket
  *   WEB_DIST                                     built web UI (web/dist)
- *   DATA_DIR (./data)                            device tokens, board and task board (tokens.json,
- *                                                board.sqlite, board/, taskboard.json); statuses and equipment are kept
- *                                                by the foundation (site office ADR-0038)
+ *   DATA_DIR (./data)                            device tokens and board (tokens.json, board.sqlite,
+ *                                                board/); statuses, equipment and the task board are kept by the
+ *                                                foundation (site office ADR-0038)
  *   PLUGIN_BUNDLE, PLUGIN_BUNDLE_DIR             optional: .mumble_plugin for /download (file or directory)
  *   ADDRESS_CHECK (warn)                         off | warn | enforce (ADR-0004; behind hairpin NAT only warn works, P7)
  *   TRUST_PROXY (false)                          behind a reverse proxy: its address(es) or CIDR, comma-separated (then
@@ -43,7 +43,7 @@ import { careRoutes } from "./board/care.ts";
 import { notifyCare, notifyRoom } from "./board/notify.ts";
 import { boardRoutes } from "./board/routes.ts";
 import { BoardStore } from "./board/store.ts";
-import { Hub, type AddressCheck } from "./hub.ts";
+import { Hub, personIdOf, type AddressCheck } from "./hub.ts";
 import { keepAlive } from "./keepalive.ts";
 import { keyRoutes } from "./keys.ts";
 import { maintenanceRoutes } from "./maintenance.ts";
@@ -54,9 +54,10 @@ import { Pairing } from "./pairing.ts";
 import { FoundationStatuses, statusRoutes } from "./status.ts";
 import { chatRoutes } from "./chat.ts";
 import { Equipments, equipmentRoutes, foundationSetter, importEquipmentFile } from "./equipment.ts";
-import { TaskBook } from "./taskboard/book.ts";
+import { taskEventHandler } from "./taskboard/announce.ts";
 import { forgottenText } from "./taskboard/notify.ts";
 import { taskBoardRoutes } from "./taskboard/routes.ts";
+import { Tasks, importTaskFile } from "./taskboard/tasks.ts";
 import { TubeMail, tubeRoutes } from "./tube.ts";
 
 const env = process.env;
@@ -110,7 +111,6 @@ if (config.trustProxy === true) {
 }
 
 const pairing = new Pairing(resolve(dataDir, "tokens.json"));
-const tasks: TaskBook = new TaskBook(resolve(dataDir, "taskboard.json"), { onChange: () => hub.rebroadcast() });
 /** the Watch on the foundation is open; when the last snapshot came; whether the node is outside the majority */
 let connected = false;
 let lastSnapshot = 0;
@@ -136,6 +136,8 @@ const source: FoundationLive = new FoundationLive({
     minority = outside;
     if (outside) app.log.warn("The foundation node is outside the majority: changes are refused until it is back");
   },
+  // the task board's events: plaques in the web UIs, lines in the Mumble logs (announce.ts)
+  onTaskEvent: (e) => taskEvents(e),
   onError: (e) => {
     lastError = String(e);
     app.log.warn({ error: lastError, socket: config.foundationSocket }, "Foundation unreachable, retrying");
@@ -164,11 +166,18 @@ const equipment: Equipments = new Equipments({
   set: foundationSetter(source.transport),
   nextSnapshot: (ms) => source.next(ms),
 });
+// the task board (#29): kept by the foundation, which holds the rules and checks room, Enter and Write (ADR-0038)
+const tasks: Tasks = new Tasks({ requests: () => source.state?.taskRequests ?? [], transport: source.transport, caughtUp: (i) => source.caughtUp(i) });
+const taskEvents = taskEventHandler(hub, tasks);
 // the service's former equipment.json comes over once
 void source.next(10_000).then(async () => {
   try {
     const imported = await importEquipmentFile(resolve(dataDir, "equipment.json"), source.transport);
     if (imported !== null) log("Equipment taken over by the foundation", { channels: imported });
+    // the task board's file names people by person id; the paired people give their certificates back
+    const certOf = new Map(pairing.keys().map((k) => [personIdOf(k.certHash), k.certHash] as const));
+    const requests = await importTaskFile(resolve(dataDir, "taskboard.json"), source.transport, (person) => certOf.get(person) ?? null);
+    if (requests !== null) log("Task board taken over by the foundation", { requests });
   } catch (e) {
     app.log.warn({ error: String(e) }, "Equipment not taken over yet; trying again at the next start");
   }
@@ -287,7 +296,7 @@ await app.register(tubeRoutes, { mail: tubeMail, gate });
 
 // room equipment and the task board for asking for help (#29)
 await app.register(equipmentRoutes, { equipment, hub, gate });
-await app.register(taskBoardRoutes, { book: tasks, equipment, hub, gate });
+await app.register(taskBoardRoutes, { tasks, equipment, hub, gate });
 
 // building maintenance: settings that used to be fixed (ADR-0016)
 await app.register(maintenanceRoutes, { store, gate, log });
@@ -327,14 +336,14 @@ await app.register(careRoutes, {
   log,
   tasksOf: (channelId) => tasks.count(channelId),
 });
-// task board (#29): done requests are cleared after the channel's time; an asker whose helper left is asked whether
-// it is done
+// a helper who left: the asker is asked whether it is done; the foundation clears done requests itself (ADR-0038)
 const taskTimer = setInterval(() => {
-  const cleared = tasks.prune((channelId) => equipment.get(channelId).clearDays);
-  if (cleared) log("Task board cleaned up", { removed: cleared });
   for (const r of tasks.forgotten((person) => hub.personById(person) !== null)) {
     const asker = hub.personById(r.asker.person);
-    if (asker && r.helper) asker.notify(forgottenText(r.helper.name, r.text, hub.channelName(r.channelId), asker.locale));
+    if (!asker || !r.helper) continue;
+    void tasks.markReminded(r.id).then((mine) => {
+      if (mine) asker.notify(forgottenText(r.helper!.name, r.text, hub.channelName(r.channelId), asker.locale));
+    }, () => {});
   }
 }, 5 * 60_000);
 const cleanupTimer = setInterval(() => {

@@ -8,10 +8,11 @@ import { Gate } from "../src/access.ts";
 import { equipmentRoutes } from "../src/equipment.ts";
 import { Hub, personIdOf } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
-import { FORGOTTEN_AFTER_MS, TaskBook } from "../src/taskboard/book.ts";
+import { taskEventHandler } from "../src/taskboard/announce.ts";
+import { Tasks } from "../src/taskboard/tasks.ts";
 import { forgottenText, taskText } from "../src/taskboard/notify.ts";
 import { taskBoardRoutes } from "../src/taskboard/routes.ts";
-import { FakeLive, FakeSource, fakeEquipments, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, fakeEquipments, fakeTaskBoard, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
 const anna: TaskPerson = { person: personIdOf(A), name: "Anna" };
@@ -79,89 +80,6 @@ describe("task board rules (#29)", () => {
   });
 });
 
-describe("TaskBook (#29)", () => {
-  it("ask, list newest first, summary of the open ones and the helpers", () => {
-    let now = 100;
-    const book = new TaskBook(null, { now: () => now });
-    const one = book.ask(2, ben, { text: "  Export\n times out ", until: "14:00", talk: true }) as TaskRequest;
-    expect(one).toMatchObject({ text: "Export times out", until: "14:00", talk: true, state: "open", plus: [] });
-    expect(one.look).toBeUndefined();
-    now = 200;
-    const two = book.ask(2, anna, { text: "Proofread" }, cleo) as TaskRequest;
-    expect(two.target).toEqual(cleo);
-    book.ask(3, anna, { text: "Elsewhere" });
-    expect(book.list(2).map((r) => r.id)).toEqual([two.id, one.id]);
-    expect(book.summary(2)).toEqual({ open: 2, oldest: 100, newest: 200, asking: [ben.person, anna.person], helping: [] });
-    book.act(one.id, "take", cleo);
-    expect(book.summary(2)).toEqual({ open: 1, oldest: 200, newest: 200, asking: [anna.person], helping: [cleo.person] });
-    expect(book.summary(9)).toEqual({ open: 0, oldest: null, newest: null, asking: [], helping: [] });
-    expect(book.count(2)).toBe(2);
-    expect(book.act("nope", "take", cleo)).toBe("not-found");
-  });
-
-  it("at most 50 unfinished requests per board", () => {
-    const book = new TaskBook(null);
-    for (let i = 0; i < 50; i++) expect(book.ask(2, ben, { text: `T${i}` })).not.toBe("invalid");
-    expect(book.ask(2, ben, { text: "One too many" })).toBe("invalid");
-    expect(book.ask(3, ben, { text: "Another board" })).not.toBe("invalid");
-  });
-
-  it("thanks: the asker, once done with a helper", () => {
-    const book = new TaskBook(null, { now: () => 7 });
-    const r = book.ask(2, ben, { text: "Help" }) as TaskRequest;
-    expect(book.thank(r.id, ben, "rocket", "Wow")).toBe("invalid");
-    book.act(r.id, "take", anna);
-    book.act(r.id, "done", anna);
-    expect(book.thank(r.id, anna, "rocket", "Wow")).toBe("forbidden");
-    expect(book.thank(r.id, ben, "rocket", " You\nrock ")).toMatchObject({ thanks: { motif: "rocket", text: "You rock", at: 7 } });
-    expect(book.thank("nope", ben, "rocket", "")).toBe("not-found");
-  });
-
-  it("prune clears done requests after the channel's days, clear empties a channel", () => {
-    let now = 0;
-    const changes: number[] = [];
-    const book = new TaskBook(null, { now: () => now, onChange: () => changes.push(now) });
-    const a = book.ask(2, ben, { text: "A" }) as TaskRequest;
-    const b = book.ask(3, ben, { text: "B" }) as TaskRequest;
-    book.ask(2, ben, { text: "Still open" });
-    book.act(a.id, "solved", ben);
-    book.act(b.id, "solved", ben);
-    now = 2 * DAY;
-    expect(book.prune((id) => (id === 2 ? 1 : 7))).toBe(1);
-    expect(book.list(2).map((r) => r.text)).toEqual(["Still open"]);
-    expect(book.prune(() => 7)).toBe(0);
-    changes.length = 0;
-    expect(book.clear(3)).toBe(1);
-    expect(book.clear(3)).toBe(0);
-    expect(changes).toHaveLength(1);
-  });
-
-  it("forgotten: helping for an hour and the helper gone, each request once", () => {
-    let now = 0;
-    const book = new TaskBook(null, { now: () => now });
-    const r = book.ask(2, ben, { text: "Help" }) as TaskRequest;
-    book.act(r.id, "take", anna);
-    now = FORGOTTEN_AFTER_MS - 1;
-    expect(book.forgotten(() => false)).toEqual([]);
-    now = FORGOTTEN_AFTER_MS;
-    expect(book.forgotten(() => true)).toEqual([]); // the helper is still around
-    expect(book.forgotten(() => false).map((x) => x.id)).toEqual([r.id]);
-    expect(book.forgotten(() => false)).toEqual([]);
-  });
-
-  it("is kept in the file and loaded again; broken entries are left out", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "ruumble-tasks-")), "taskboard.json");
-    const one = new TaskBook(file, { now: () => 5 });
-    const r = one.ask(2, ben, { text: "Help" }) as TaskRequest;
-    one.act(r.id, "take", anna);
-    const stored = JSON.parse(readFileSync(file, "utf8")) as unknown[];
-    expect(stored).toHaveLength(1);
-    const two = new TaskBook(file);
-    expect(two.get(r.id)).toMatchObject({ state: "helping", helper: anna });
-    expect(new TaskBook(join(file, "..", "missing.json")).list(2)).toEqual([]);
-  });
-});
-
 describe("Mumble log lines (#29)", () => {
   const event = (over: Partial<TaskEvent> = {}): TaskEvent => ({
     kind: "asked", channelId: 2, room: "Office", requestId: "r1", by: ben, text: "Export times out", asker: ben, affected: 1, at: 0, ...over,
@@ -202,7 +120,11 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
     let hub: Hub;
     let poller: FakeLive;
     const equipment = fakeEquipments(source, { poll: () => poller.poll(), get state() { return poller.state; } });
-    const tasks = new TaskBook(null, { onChange: () => hub.rebroadcast() });
+    let onEvent: (e: Parameters<ReturnType<typeof taskEventHandler>>[0]) => void = () => {};
+    const tasks = new Tasks({
+      requests: () => poller.state?.taskRequests ?? [],
+      transport: fakeTaskBoard(source, { poll: () => poller.poll() }, (e) => onEvent(e)),
+    });
     hub = new Hub({
       source, pairing, addressCheck: "off", preview: false,
       equipment: () => equipment.all(),
@@ -222,7 +144,8 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
     const gate = new Gate({ hub, source, certHashOf: (c) => pairing.certHashOf(c) });
     const app = Fastify();
     await app.register(equipmentRoutes, { equipment, hub, gate });
-    await app.register(taskBoardRoutes, { book: tasks, equipment, hub, gate });
+    await app.register(taskBoardRoutes, { tasks, equipment, hub, gate });
+    onEvent = taskEventHandler(hub, tasks);
     const as = (hash: string) => ({
       get: (url: string) => app.inject({ url, headers: { cookie: cookie[hash]! } }),
       post: (url: string, payload?: object) => app.inject({ method: "POST", url, headers: { cookie: cookie[hash]! }, ...(payload ? { payload } : {}) }),

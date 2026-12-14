@@ -8,7 +8,7 @@
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 import type { Actor, Position } from "./common_pb.js";
-import type { TaskEvent } from "./taskboard_pb.js";
+import type { TaskEvent, TaskRequest } from "./taskboard_pb.js";
 import type { ChannelEquipment } from "./equipment_pb.js";
 import type { UserStatus } from "./status_pb.js";
 
@@ -73,7 +73,8 @@ export declare type WatchResponse = Message<"ruumble.foundation.v1.WatchResponse
     case: "delivery";
   } | {
     /**
-     * To everyone who may enter the channel, the actor included (ADR-0033 in the server).
+     * Something happened on a task board; the service passes it on to everyone who may enter the channel, the
+     * actor included (ADR-0033 in the server). Sent right after the command is applied, before the snapshot with it.
      *
      * @generated from field: ruumble.foundation.v1.TaskEvent task_event = 6;
      */
@@ -117,6 +118,13 @@ export declare type Snapshot = Message<"ruumble.foundation.v1.Snapshot"> & {
    * @generated from field: repeated ruumble.foundation.v1.ChannelEquipment equipment = 4;
    */
   equipment: ChannelEquipment[];
+
+  /**
+   * Every request on every task board, oldest first (TaskBoardService).
+   *
+   * @generated from field: repeated ruumble.foundation.v1.TaskRequest task_requests = 5;
+   */
+  taskRequests: TaskRequest[];
 };
 
 /**

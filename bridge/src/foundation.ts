@@ -8,6 +8,7 @@ import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { Http2SessionManager, createConnectTransport } from "@connectrpc/connect-node";
 import type { Channel, Equipment, User, UserStatus } from "@ruumble/protocol";
 import { LiveService, type Snapshot } from "./gen/ruumble/foundation/v1/live_pb.js";
+import type { TaskEvent as FoundationTaskEvent, TaskRequest as FoundationTaskRequest } from "./gen/ruumble/foundation/v1/taskboard_pb.js";
 import { equipmentOf } from "./equipment.ts";
 import { statusOf } from "./status.ts";
 
@@ -30,6 +31,8 @@ export interface ServerState {
   statuses: Map<string, UserStatus>;
   /** channel → equipment, for the channels whose equipment differs from the defaults (#29), from the foundation */
   equipment: Record<string, Equipment>;
+  /** every task board request, oldest first, as the foundation keeps them (taskboard/tasks.ts reads them) */
+  taskRequests: FoundationTaskRequest[];
 }
 
 /** What the rest of the service asks about sessions; answered from the latest snapshot. */
@@ -109,6 +112,7 @@ export function stateOf(snap: Snapshot): ServerState {
     canListen,
     care,
     statuses,
+    taskRequests: snap.taskRequests,
     equipment: Object.fromEntries(snap.equipment.flatMap((c) => {
       const e = equipmentOf(c.equipment);
       return e ? [[String(c.channelId), e]] : [];
@@ -125,6 +129,8 @@ export interface FoundationOptions {
   /** the node is outside the majority: reads may be stale, commands are refused (ADR-0031) */
   onMinority?: (minority: boolean) => void;
   onError?: (error: unknown) => void;
+  /** something happened on a task board; comes before the snapshot that holds the change */
+  onTaskEvent?: (event: FoundationTaskEvent) => void;
   /** wait before opening the stream again after it broke; 1 s */
   retryMs?: number;
 }
@@ -140,6 +146,8 @@ export class FoundationLive implements LiveSource {
   private snap: Snapshot | null = null;
   private minority: boolean | null = null;
   private waiting: (() => void)[] = [];
+  /** log position of the latest snapshot */
+  private applied = 0n;
   state: ServerState | null = null;
 
   constructor(o: FoundationOptions) {
@@ -169,8 +177,10 @@ export class FoundationLive implements LiveSource {
             this.minority = minority;
             this.o.onMinority?.(minority);
           }
+          if (res.event.case === "taskEvent") this.o.onTaskEvent?.(res.event.value);
           if (res.event.case !== "snapshot") continue;
           this.snap = res.event.value;
+          this.applied = res.position?.appliedIndex ?? 0n;
           this.state = stateOf(res.event.value);
           if (!connected) {
             connected = true;
@@ -200,6 +210,12 @@ export class FoundationLive implements LiveSource {
       }, timeoutMs);
       this.waiting.push(done);
     });
+  }
+
+  /** resolves once a snapshot at or after log position `index` has arrived (the service reads its own writes, ADR-0031) */
+  async caughtUp(index: bigint, timeoutMs = 2000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.applied < index && Date.now() < deadline) await this.next(deadline - Date.now());
   }
 
   async certHash(session: number): Promise<string | null> {
