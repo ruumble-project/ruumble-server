@@ -5,8 +5,8 @@
  *   PUBLIC_URL                                   optional base URL for pairing links; unset: the address the plugin connected to
  *   PORT (64080), HOST (0.0.0.0)                 HTTP/WebSocket
  *   WEB_DIST                                     built web UI (web/dist)
- *   DATA_DIR (./data)                            device tokens, board, equipment and task board (tokens.json,
- *                                                board.sqlite, board/, equipment.json, taskboard.json); statuses are kept
+ *   DATA_DIR (./data)                            device tokens, board and task board (tokens.json,
+ *                                                board.sqlite, board/, taskboard.json); statuses and equipment are kept
  *                                                by the foundation (site office ADR-0038)
  *   PLUGIN_BUNDLE, PLUGIN_BUNDLE_DIR             optional: .mumble_plugin for /download (file or directory)
  *   ADDRESS_CHECK (warn)                         off | warn | enforce (ADR-0004; behind hairpin NAT only warn works, P7)
@@ -53,7 +53,7 @@ import { originGuard } from "./origin.ts";
 import { Pairing } from "./pairing.ts";
 import { FoundationStatuses, statusRoutes } from "./status.ts";
 import { chatRoutes } from "./chat.ts";
-import { EquipmentBook, equipmentRoutes } from "./equipment.ts";
+import { Equipments, equipmentRoutes, foundationSetter, importEquipmentFile } from "./equipment.ts";
 import { TaskBook } from "./taskboard/book.ts";
 import { forgottenText } from "./taskboard/notify.ts";
 import { taskBoardRoutes } from "./taskboard/routes.ts";
@@ -110,8 +110,6 @@ if (config.trustProxy === true) {
 }
 
 const pairing = new Pairing(resolve(dataDir, "tokens.json"));
-// room equipment and the task board (#29): a change → everyone gets a new snapshot
-const equipment: EquipmentBook = new EquipmentBook(resolve(dataDir, "equipment.json"), () => hub.rebroadcast());
 const tasks: TaskBook = new TaskBook(resolve(dataDir, "taskboard.json"), { onChange: () => hub.rebroadcast() });
 /** the Watch on the foundation is open; when the last snapshot came; whether the node is outside the majority */
 let connected = false;
@@ -160,6 +158,21 @@ const hub: Hub = new Hub({
 source.start();
 // statuses (B, ADR-0018) are kept by the foundation and come with every snapshot (ADR-0038)
 const statuses = new FoundationStatuses(source.transport);
+// room equipment (#29): kept by the foundation, which checks Write; every snapshot carries it (ADR-0038)
+const equipment: Equipments = new Equipments({
+  all: () => source.state?.equipment ?? {},
+  set: foundationSetter(source.transport),
+  nextSnapshot: (ms) => source.next(ms),
+});
+// the service's former equipment.json comes over once
+void source.next(10_000).then(async () => {
+  try {
+    const imported = await importEquipmentFile(resolve(dataDir, "equipment.json"), source.transport);
+    if (imported !== null) log("Equipment taken over by the foundation", { channels: imported });
+  } catch (e) {
+    app.log.warn({ error: String(e) }, "Equipment not taken over yet; trying again at the next start");
+  }
+});
 
 // ---------------------------------------------------------------- HTTP
 
@@ -273,7 +286,7 @@ hub.watchUis(tubeMail);
 await app.register(tubeRoutes, { mail: tubeMail, gate });
 
 // room equipment and the task board for asking for help (#29)
-await app.register(equipmentRoutes, { book: equipment, hub, gate });
+await app.register(equipmentRoutes, { equipment, hub, gate });
 await app.register(taskBoardRoutes, { book: tasks, equipment, hub, gate });
 
 // building maintenance: settings that used to be fixed (ADR-0016)

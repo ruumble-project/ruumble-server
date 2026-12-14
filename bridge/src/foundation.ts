@@ -6,8 +6,9 @@
 import { connect as netConnect } from "node:net";
 import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { Http2SessionManager, createConnectTransport } from "@connectrpc/connect-node";
-import type { Channel, User, UserStatus } from "@ruumble/protocol";
+import type { Channel, Equipment, User, UserStatus } from "@ruumble/protocol";
 import { LiveService, type Snapshot } from "./gen/ruumble/foundation/v1/live_pb.js";
+import { equipmentOf } from "./equipment.ts";
 import { statusOf } from "./status.ts";
 
 export interface ServerState {
@@ -27,6 +28,8 @@ export interface ServerState {
   care: Map<number, number[]>;
   /** certificate hash → the person's current status (ADR-0018), from the foundation; expired ones are gone */
   statuses: Map<string, UserStatus>;
+  /** channel → equipment, for the channels whose equipment differs from the defaults (#29), from the foundation */
+  equipment: Record<string, Equipment>;
 }
 
 /** What the rest of the service asks about sessions; answered from the latest snapshot. */
@@ -106,6 +109,10 @@ export function stateOf(snap: Snapshot): ServerState {
     canListen,
     care,
     statuses,
+    equipment: Object.fromEntries(snap.equipment.flatMap((c) => {
+      const e = equipmentOf(c.equipment);
+      return e ? [[String(c.channelId), e]] : [];
+    })),
   };
 }
 

@@ -9,6 +9,7 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import type { Message } from "@bufbuild/protobuf";
 import type { Actor, Position } from "./common_pb.js";
 import type { TaskEvent } from "./taskboard_pb.js";
+import type { ChannelEquipment } from "./equipment_pb.js";
 import type { UserStatus } from "./status_pb.js";
 
 /**
@@ -78,12 +79,6 @@ export declare type WatchResponse = Message<"ruumble.foundation.v1.WatchResponse
      */
     value: TaskEvent;
     case: "taskEvent";
-  } | {
-    /**
-     * @generated from field: ruumble.foundation.v1.EquipmentChanged equipment_changed = 7;
-     */
-    value: EquipmentChanged;
-    case: "equipmentChanged";
   } | { case: undefined; value?: undefined };
 };
 
@@ -115,6 +110,13 @@ export declare type Snapshot = Message<"ruumble.foundation.v1.Snapshot"> & {
    * @generated from field: repeated ruumble.foundation.v1.User users = 3;
    */
   users: User[];
+
+  /**
+   * Every channel whose equipment differs from the defaults (EquipmentService).
+   *
+   * @generated from field: repeated ruumble.foundation.v1.ChannelEquipment equipment = 4;
+   */
+  equipment: ChannelEquipment[];
 };
 
 /**
@@ -372,24 +374,6 @@ export declare type BoardChanged = Message<"ruumble.foundation.v1.BoardChanged">
  * Use `create(BoardChangedSchema)` to create a new message.
  */
 export declare const BoardChangedSchema: GenMessage<BoardChanged>;
-
-/**
- * The equipment of a channel changed; read it with EquipmentService.ListEquipment.
- *
- * @generated from message ruumble.foundation.v1.EquipmentChanged
- */
-export declare type EquipmentChanged = Message<"ruumble.foundation.v1.EquipmentChanged"> & {
-  /**
-   * @generated from field: uint32 channel_id = 1;
-   */
-  channelId: number;
-};
-
-/**
- * Describes the message ruumble.foundation.v1.EquipmentChanged.
- * Use `create(EquipmentChangedSchema)` to create a new message.
- */
-export declare const EquipmentChangedSchema: GenMessage<EquipmentChanged>;
 
 /**
  * @generated from message ruumble.foundation.v1.Talking

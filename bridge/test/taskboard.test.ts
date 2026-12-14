@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
-import { EQUIPMENT_DEFAULTS, applyTaskAction as apply, type BridgeToPlugin, type BridgeToUi, type Snapshot, type TaskEvent, type TaskPerson, type TaskRequest } from "@ruumble/protocol";
+import { EQUIPMENT_DEFAULTS, applyTaskAction as apply, type BridgeToPlugin, type BridgeToUi, type Equipment, type Snapshot, type TaskEvent, type TaskPerson, type TaskRequest } from "@ruumble/protocol";
 import { Gate } from "../src/access.ts";
-import { EquipmentBook, equipmentRoutes } from "../src/equipment.ts";
+import { equipmentRoutes } from "../src/equipment.ts";
 import { Hub, personIdOf } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
 import { FORGOTTEN_AFTER_MS, TaskBook } from "../src/taskboard/book.ts";
 import { forgottenText, taskText } from "../src/taskboard/notify.ts";
 import { taskBoardRoutes } from "../src/taskboard/routes.ts";
-import { FakeLive, FakeSource, recorder } from "./fake.ts";
+import { FakeLive, FakeSource, fakeEquipments, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
 const anna: TaskPerson = { person: personIdOf(A), name: "Anna" };
@@ -200,14 +200,15 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
     source.hashes[9] = C;
     const pairing = new Pairing(null);
     let hub: Hub;
-    const equipment = new EquipmentBook(null, () => hub.rebroadcast());
+    let poller: FakeLive;
+    const equipment = fakeEquipments(source, { poll: () => poller.poll(), get state() { return poller.state; } });
     const tasks = new TaskBook(null, { onChange: () => hub.rebroadcast() });
     hub = new Hub({
       source, pairing, addressCheck: "off", preview: false,
       equipment: () => equipment.all(),
       taskboards: () => equipment.withTaskBoard().map((channelId) => ({ channelId, summary: tasks.summary(channelId) })),
     });
-    const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
+    poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     const plugins: Record<string, ReturnType<typeof recorder<BridgeToPlugin>>> = {};
     for (const [session, hash, locale] of [[7, A, "de"], [8, B, "en"], [9, C, "de"]] as const) {
@@ -220,7 +221,7 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
     for (const h of [A, B, C]) hub.uiConnected(uis[h]!.conn, h);
     const gate = new Gate({ hub, source, certHashOf: (c) => pairing.certHashOf(c) });
     const app = Fastify();
-    await app.register(equipmentRoutes, { book: equipment, hub, gate });
+    await app.register(equipmentRoutes, { equipment, hub, gate });
     await app.register(taskBoardRoutes, { book: tasks, equipment, hub, gate });
     const as = (hash: string) => ({
       get: (url: string) => app.inject({ url, headers: { cookie: cookie[hash]! } }),
@@ -231,7 +232,12 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
     const lines = (hash: string) => plugins[hash]!.sent.flatMap((m) => (m.type === "notify" ? [m.text] : []));
     const events = (hash: string) => uis[hash]!.sent.flatMap((m) => (m.type === "taskboard" ? [m.event] : []));
     const snapshot = (hash: string) => uis[hash]!.last("snapshot") as Snapshot;
-    return { app, source, equipment, tasks, as, lines, events, snapshot };
+    // what an admin sets up in the room settings, straight in the foundation
+    const equip = async (channelId: number, e: Equipment) => {
+      source.equipment[String(channelId)] = e;
+      await poller.poll();
+    };
+    return { app, source, equipment, equip, tasks, as, lines, events, snapshot };
   }
 
   it("equipment: Write permission to change it, every snapshot carries it", async () => {
@@ -256,8 +262,8 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
   });
 
   it("ask from inside the room; everyone who may enter sees the plaque, the room's Mumble log the line", async () => {
-    const { equipment, as, lines, events, snapshot } = await setup();
-    equipment.set(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
+    const { equip, as, lines, events, snapshot } = await setup();
+    await equip(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
     expect(snapshot(A).taskboards).toEqual({ 2: { open: 0, oldest: null, newest: null, asking: [], helping: [] } });
     // Anna stands in the corridor: she may help, not ask here
     expect((await as(A).post("/api/taskboard/2", { text: "Help" })).statusCode).toBe(403);
@@ -276,19 +282,19 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
   });
 
   it("a channel the viewer may not enter: no summary, no access, no events", async () => {
-    const { source, equipment, as, events, snapshot } = await setup();
-    equipment.set(3, { ...EQUIPMENT_DEFAULTS, taskboard: true });
+    const { source, equip, as, events, snapshot } = await setup();
+    await equip(3, { ...EQUIPMENT_DEFAULTS, taskboard: true });
     expect(snapshot(A).taskboards).toBeUndefined(); // Anna may not enter the Secret room
     expect(snapshot(B).taskboards).toHaveProperty("3");
     expect((await as(A).get("/api/taskboard/3")).statusCode).toBe(403);
     source.users.find((u) => u.session === 8)!.channel = 3;
-    equipment.set(2, { ...EQUIPMENT_DEFAULTS, taskboard: true }); // rebroadcast; the poller is not running
+    await equip(2, { ...EQUIPMENT_DEFAULTS, taskboard: true }); // rebroadcast; the poller is not running
     expect(events(A)).toEqual([]);
   });
 
   it("a targeted request reaches the target in another room; take, done and thanks reach the people involved", async () => {
-    const { equipment, as, lines, events } = await setup();
-    equipment.set(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
+    const { equip, as, lines, events } = await setup();
+    await equip(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
     expect((await as(B).post("/api/taskboard/2", { text: "Help", target: personIdOf(B) })).statusCode).toBe(400);
     expect((await as(B).post("/api/taskboard/2", { text: "Help", target: "f".repeat(16) })).statusCode).toBe(404);
     const r = (await as(B).post("/api/taskboard/2", { text: "Proofread my offer", target: anna.person })).json() as TaskRequest;
@@ -313,8 +319,8 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
   });
 
   it("+1 and reopen by someone with +1; quiet unplus", async () => {
-    const { equipment, as, events, lines } = await setup();
-    equipment.set(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
+    const { equip, as, events, lines } = await setup();
+    await equip(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
     const r = (await as(B).post("/api/taskboard/2", { text: "VPN broken" })).json() as TaskRequest;
     expect((await as(C).post(`/api/taskboard/requests/${r.id}/plus`)).json()).toMatchObject({ plus: [cleo] });
     expect(events(A).at(-1)).toMatchObject({ kind: "plus", affected: 2 });
@@ -329,8 +335,8 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
   });
 
   it("care: Write permission clears a room's requests", async () => {
-    const { source, equipment, tasks, as } = await setup();
-    equipment.set(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
+    const { source, equip, tasks, as } = await setup();
+    await equip(2, { ...EQUIPMENT_DEFAULTS, taskboard: true });
     await as(B).post("/api/taskboard/2", { text: "Help" });
     expect((await as(B).del("/api/taskboard/2")).statusCode).toBe(403);
     expect((await as(B).del("/api/taskboard/0")).statusCode).toBe(404);

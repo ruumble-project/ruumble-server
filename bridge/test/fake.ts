@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
-import type { Channel, User, UserStatus } from "@ruumble/protocol";
+import { EQUIPMENT_DEFAULTS, type Channel, type Equipment, type User, type UserStatus } from "@ruumble/protocol";
+import { EquipmentRefused, Equipments } from "../src/equipment.ts";
 import { stateOf, type LiveSource, type ServerState } from "../src/foundation.ts";
 import { SnapshotSchema, type Snapshot } from "../src/gen/ruumble/foundation/v1/live_pb.js";
 
@@ -29,6 +30,8 @@ export class FakeSource implements LiveSource {
   admins = new Set<number>();
   writeOn: Record<number, number[]> = {};
   textures: Record<number, Uint8Array> = {};
+  /** channel → equipment that differs from the defaults, as the foundation keeps it */
+  equipment: Record<string, Equipment> = {};
   /** certificate hash → current status, as the foundation puts it on every user with that certificate */
   statuses: Record<string, UserStatus> = {};
   /** false: as a Mumble 1.5 server behind Ice did, hide the listeners; kept while the hub still handles it */
@@ -39,6 +42,7 @@ export class FakeSource implements LiveSource {
     return create(SnapshotSchema, {
       server: { name: "House", version: "1.6.870" },
       channels: this.channels.map((c) => ({ id: c.id, parent: c.parent ?? undefined, name: c.name, position: c.position, links: c.links, temporary: c.temporary, description: c.description ?? "" })),
+      equipment: Object.entries(this.equipment).map(([id, e]) => ({ channelId: Number(id), equipment: e })),
       users: this.users.map((u) => {
         const write = this.admins.has(u.session) ? this.channels.map((c) => c.id) : (this.writeOn[u.session] ?? []);
         return {
@@ -102,4 +106,28 @@ export function recorder<T>() {
     conn: { send: (m: T) => void sent.push(m), close: (code: number, reason: string) => void (closed = { code, reason }) },
     last: <K extends string>(type: K) => [...sent].reverse().find((m) => (m as { type: string }).type === type) as Extract<T, { type: K }> | undefined,
   };
+}
+
+/** a room or floor as the foundation counts them: a child of the root, or not temporary below one */
+function roomOrFloor(channels: Channel[], id: number): boolean {
+  const c = channels.find((x) => x.id === id);
+  if (!c || c.parent === null) return false;
+  if (c.parent === 0) return true;
+  return !c.temporary && channels.find((x) => x.id === c.parent)?.parent === 0;
+}
+
+/** the foundation's EquipmentService on the fake building: checks as the node does, then a new snapshot */
+export function fakeEquipments(source: FakeSource, live: { poll(): Promise<void>; state: { equipment: Record<string, Equipment> } | null }): Equipments {
+  return new Equipments({
+    all: () => live.state?.equipment ?? {},
+    set: async (actor, channelId, equipment) => {
+      if (!roomOrFloor(source.channels, channelId)) throw new EquipmentRefused("no-board-here");
+      if (source.hashes[actor.session] !== actor.certHash || !(await source.canWrite(actor.session, channelId))) throw new EquipmentRefused("forbidden");
+      const same = JSON.stringify(equipment) === JSON.stringify(EQUIPMENT_DEFAULTS);
+      if (same) delete source.equipment[String(channelId)];
+      else source.equipment[String(channelId)] = { ...equipment };
+      await live.poll();
+      return source.equipment[String(channelId)] ?? EQUIPMENT_DEFAULTS;
+    },
+  });
 }
