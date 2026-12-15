@@ -12,6 +12,7 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 - **Statuses kept by the foundation** (operators, branch `foundation-api`): set, cleared and expired through the foundation's `StatusService`, and shown from its snapshot; the service no longer writes `statuses.json`. The statuses from production come over with the import at the switch (site office ADR-0038, foundation#7)
 - **Room equipment kept by the foundation** (operators, branch `foundation-api`): changed through the foundation's `EquipmentService`, which checks Mumble's Write permission itself; on its first start with the foundation the service takes `equipment.json` over and renames it to `equipment.json.imported` (site office ADR-0038)
 - **Task board kept by the foundation** (operators, branch `foundation-api`): the foundation holds the rules and decides, clears done requests itself, and reports what happens; the service passes it on to the web UIs and the Mumble logs as before, and takes `taskboard.json` over once at start (renamed to `taskboard.json.imported`; people unknown to the pairing stay behind) (site office ADR-0038)
+- **Board, its files and the building settings kept by the foundation** (operators, branch `foundation-api`): posts, reactions, pins, copies and care go through the foundation, which checks who acts, keeps the files by content hash and runs the cleanup; `RETENTION_DAYS`, `BOARD_QUOTA_MB`, `TUBE_MAIL_MBIT` and `node dist/main.mjs backup` are gone (back up the foundation's data directory) (site office ADR-0038)
 
 ## [0.42.2] - 2026-11-24
 

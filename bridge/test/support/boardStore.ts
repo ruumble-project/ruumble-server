@@ -1,4 +1,7 @@
 /**
+ * The service's former board storage (ADR-0011), kept for the tests only: the reference the routes are tested
+ * against (test/support/storeBoard.ts). The board itself is kept by the foundation (site office ADR-0038).
+ *
  * Board storage (ADR-0011): SQLite for posts, attachments as files by SHA-256.
  * Retention, quota and deleted channels are cleaned up by `cleanup()` (hourly from main.ts).
  * Care (ADR-0014): the last known place of every floor and room, so the data of rooms that are gone can be

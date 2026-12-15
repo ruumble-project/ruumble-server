@@ -14,19 +14,14 @@
  *                                                X-Forwarded-For/-Proto/-Host count only from there, ADR-0017); true trusts
  *                                                every sender and is only right if nothing else reaches the port
  *   PREVIEW (false)                              true: building visible read-only without pairing
- *   RETENTION_DAYS (365), BOARD_QUOTA_MB (2048)   board: retention and quota (ADR-0011); defaults, admins may change
- *                                                them in the building maintenance (ADR-0016), like the largest
- *                                                attachment (10 MB), the grace for deleted rooms (7 days) and notices
- *                                                (whole numbers: 1–3650 days, at least 10 MB, else the start fails)
- *   TUBE_MAIL_MBIT (16)                          tube mail: bandwidth of all file transfers together in Mbit/s, 0 = unlimited;
- *                                                a default, admins may change it in the building maintenance (ADR-0022)
  *   CLIENT_RELEASE_CHECK (on)                    on | off: ask GitHub every hour for the latest Ruumble Client release,
  *                                                so the web UI inside an older client says that a newer one is out (#18)
  *   LOG_LEVEL (info)                             Fastify/pino logging
  *   BUILD_VERSION                                set by the image build: the exact build (git describe), shown instead of
  *                                                the package version under /api/version and in the log
  *
- * Board backup:  node dist/main.mjs backup <target-directory>  (needs only DATA_DIR, no foundation)
+ * The board, its files and the building settings are kept by the foundation (site office ADR-0038); back up its
+ * data directory. RETENTION_DAYS, BOARD_QUOTA_MB and TUBE_MAIL_MBIT are gone: the building maintenance sets them.
  */
 import { existsSync, readdirSync } from "node:fs";
 import { watchClientRelease } from "./clientRelease.ts";
@@ -40,9 +35,9 @@ import pkg from "../package.json" with { type: "json" };
 import { Gate } from "./access.ts";
 import { AvatarCache } from "./avatars.ts";
 import { careRoutes } from "./board/care.ts";
-import { notifyCare, notifyRoom } from "./board/notify.ts";
+import { FoundationBoard } from "./board/board.ts";
+import { boardEventHandler } from "./board/events.ts";
 import { boardRoutes } from "./board/routes.ts";
-import { BoardStore } from "./board/store.ts";
 import { Hub, personIdOf, type AddressCheck } from "./hub.ts";
 import { keepAlive } from "./keepalive.ts";
 import { keyRoutes } from "./keys.ts";
@@ -70,23 +65,7 @@ function trustProxyOf(value: string | undefined): boolean | string[] {
   return v.split(",").map((a) => a.trim()).filter(Boolean);
 }
 
-/** a default of the building maintenance (ADR-0016): within the range admins may set, else the settings could not be saved */
-const settingDefault = (name: string, key: "retentionDays" | "quotaMB" | "tubeMailMbit", fallback: number) => {
-  const value = Number(env[name] ?? fallback);
-  const { minValue, maxValue } = BuildingSettings.shape[key];
-  if (Number.isInteger(value) && value >= minValue! && value <= maxValue!) return value;
-  throw new Error(`${name} must be a whole number from ${minValue} to ${maxValue}`);
-};
-
-// board storage (ADR-0011); the backup needs nothing else, hence before the rest of the configuration
 const dataDir = resolve(env.DATA_DIR ?? "data");
-const store = new BoardStore(dataDir, { retentionDays: settingDefault("RETENTION_DAYS", "retentionDays", 365), quotaBytes: settingDefault("BOARD_QUOTA_MB", "quotaMB", 2048) * 1024 * 1024, tubeMailMbit: settingDefault("TUBE_MAIL_MBIT", "tubeMailMbit", 16) });
-if (process.argv[2] === "backup") {
-  const target = resolve(process.argv[3] ?? "backup");
-  await store.backup(target);
-  console.log(`Board backed up to ${target}`);
-  process.exit(0);
-}
 
 const config = {
   foundationSocket: env.FOUNDATION_SOCKET ?? "/run/ruumble/foundation.sock",
@@ -124,7 +103,6 @@ const source: FoundationLive = new FoundationLive({
     lastSnapshot = Date.now();
     lastError = null;
     avatars.sync(state.users.flatMap((u) => (u.userId === null ? [] : [u.userId])));
-    store.syncChannels(state.channels);
     hub.setState(state);
   },
   onConnected: (up) => {
@@ -138,6 +116,7 @@ const source: FoundationLive = new FoundationLive({
   },
   // the task board's events: plaques in the web UIs, lines in the Mumble logs (announce.ts)
   onTaskEvent: (e) => taskEvents(e),
+  onBoardEvent: (e) => void boardEvents(e).catch(() => {}),
   onError: (e) => {
     lastError = String(e);
     app.log.warn({ error: lastError, socket: config.foundationSocket }, "Foundation unreachable, retrying");
@@ -169,6 +148,14 @@ const equipment: Equipments = new Equipments({
 // the task board (#29): kept by the foundation, which holds the rules and checks room, Enter and Write (ADR-0038)
 const tasks: Tasks = new Tasks({ requests: () => source.state?.taskRequests ?? [], transport: source.transport, caughtUp: (i) => source.caughtUp(i) });
 const taskEvents = taskEventHandler(hub, tasks);
+// the board (ADR-0011), its care and the building settings: kept by the foundation (ADR-0038)
+const board = new FoundationBoard({ transport: source.transport, caughtUp: (i) => source.caughtUp(i) });
+const boardEvents = boardEventHandler(hub, board);
+/** the settings read most often (tube mail's bandwidth), kept for a minute */
+let settings: BuildingSettings | null = null;
+const refreshSettings = () => board.settings().then((s) => void (settings = s), () => {});
+const settingsTimer = setInterval(refreshSettings, 60_000);
+void source.next(10_000).then(refreshSettings);
 // the service's former equipment.json comes over once
 void source.next(10_000).then(async () => {
   try {
@@ -290,7 +277,7 @@ await app.register(nudgeRoutes, { hub, gate });
 // direct messages between two people, wherever they are; passed on, never stored (ADR-0021)
 await app.register(chatRoutes, { hub, gate });
 // tube mail: files passed through from one person to others, never stored (ADR-0022)
-const tubeMail = new TubeMail({ hub, bytesPerSecond: () => (store.settings.tubeMailMbit * 1_000_000) / 8 });
+const tubeMail = new TubeMail({ hub, bytesPerSecond: () => ((settings?.tubeMailMbit ?? 16) * 1_000_000) / 8 });
 hub.watchUis(tubeMail);
 await app.register(tubeRoutes, { mail: tubeMail, gate });
 
@@ -299,7 +286,7 @@ await app.register(equipmentRoutes, { equipment, hub, gate });
 await app.register(taskBoardRoutes, { tasks, equipment, hub, gate });
 
 // building maintenance: settings that used to be fixed (ADR-0016)
-await app.register(maintenanceRoutes, { store, gate, log });
+await app.register(maintenanceRoutes, { board, gate, log: (msg, extra) => (log(msg, extra), void refreshSettings()) });
 
 app.post("/logout", async (req, reply) => {
   const token = tokenOf(req.headers.cookie);
@@ -320,19 +307,13 @@ app.get<{ Params: { userId: string } }>("/avatar/:userId", async (req, reply) =>
     .send(Buffer.from(avatar.bytes));
 });
 
-await app.register(boardRoutes, {
-  store,
-  hub,
-  gate,
-  // notice in the Mumble log of the other people present (AP11.4)
-  onNewPost: (post, viewer) => void (store.settings.notifyNewPosts && notifyRoom(hub, post, viewer)),
-});
+// the notice in the Mumble log of the other people present (AP11.4) comes with the foundation's event (events.ts)
+await app.register(boardRoutes, { board, hub, gate });
 // care of the stored data: the plants (ADR-0014)
 await app.register(careRoutes, {
-  store,
+  board,
   hub,
   gate,
-  onChanged: (channelId, viewer, change) => void notifyCare(hub, channelId, viewer, change),
   log,
   tasksOf: (channelId) => tasks.count(channelId),
 });
@@ -346,13 +327,7 @@ const taskTimer = setInterval(() => {
     }, () => {});
   }
 }, 5 * 60_000);
-const cleanupTimer = setInterval(() => {
-  const { removed, channels } = store.cleanup();
-  if (removed) {
-    log("Board cleaned up", { removed });
-    for (const channelId of channels) hub.boardChanged(channelId); // open boards reload
-  }
-}, 60 * 60_000);
+// the board's retention, quota and removed rooms are the foundation leader's (ADR-0038)
 
 app.get("/healthz", async (_req, reply) => {
   return reply.code(connected ? 200 : 503).send({
@@ -362,7 +337,7 @@ app.get("/healthz", async (_req, reply) => {
     plugins: hub.pluginCount,
     mumbleServer: hub.serverVersion,
     clients: hub.clientVersions(),
-    board: { usedMB: Math.round(store.usedBytes() / 1024 / 1024), quotaMB: store.settings.quotaMB },
+    board: await board.stats().then((st) => ({ usedMB: Math.round(st.usedBytes / 1024 / 1024), quotaMB: settings?.quotaMB ?? null }), () => null),
   });
 });
 
@@ -397,9 +372,8 @@ log("Ruumble started", { version: versions.service });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
     source.stop();
-    clearInterval(cleanupTimer);
+    clearInterval(settingsTimer);
     clearInterval(taskTimer);
-    store.close();
     await app.close();
     process.exit(0);
   });

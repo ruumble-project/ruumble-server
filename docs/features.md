@@ -127,8 +127,8 @@ Every room has a board next to the floor plan. It shows the board of the room yo
 | Where | Only in rooms (not in the entrance, corridors, open floors or temporary channels) |
 | Read, post, edit | Everyone currently in the room; copying a post in from another room: anyone who may enter it |
 | Delete | Author and Mumble admins (Write permission on the channel) |
-| Retention | 1 year (`RETENTION_DAYS`); admins can delete older posts per room earlier |
-| Limits | Images and files up to 10 MB by default, text up to 100 KB, 2 GB in total (`BOARD_QUOTA_MB`); when full, the oldest posts go first; admins can change the limits in the building maintenance |
+| Retention | 1 year (building maintenance); admins can delete older posts per room earlier |
+| Limits | Images and files up to 10 MB by default, text up to 100 KB, 2 GB in total; when full, the oldest posts go first; admins can change the limits in the building maintenance |
 | Deleted channel | Posts stay 7 days for admins (by default, set in the building maintenance), then they are removed (earlier by floor or building care) |
 | Care | Building admins (Write permission on the root channel) via the plants, see below |
 | Storage | SQLite plus attachments by SHA-256 in the data volume; `backup` command |

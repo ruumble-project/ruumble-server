@@ -8,6 +8,7 @@ import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { Http2SessionManager, createConnectTransport } from "@connectrpc/connect-node";
 import type { Channel, Equipment, User, UserStatus } from "@ruumble/protocol";
 import { LiveService, type Snapshot } from "./gen/ruumble/foundation/v1/live_pb.js";
+import type { BoardEvent as FoundationBoardEvent } from "./gen/ruumble/foundation/v1/board_pb.js";
 import type { TaskEvent as FoundationTaskEvent, TaskRequest as FoundationTaskRequest } from "./gen/ruumble/foundation/v1/taskboard_pb.js";
 import { equipmentOf } from "./equipment.ts";
 import { statusOf } from "./status.ts";
@@ -131,6 +132,8 @@ export interface FoundationOptions {
   onError?: (error: unknown) => void;
   /** something happened on a task board; comes before the snapshot that holds the change */
   onTaskEvent?: (event: FoundationTaskEvent) => void;
+  /** something happened on a board */
+  onBoardEvent?: (event: FoundationBoardEvent) => void;
   /** wait before opening the stream again after it broke; 1 s */
   retryMs?: number;
 }
@@ -178,6 +181,7 @@ export class FoundationLive implements LiveSource {
             this.o.onMinority?.(minority);
           }
           if (res.event.case === "taskEvent") this.o.onTaskEvent?.(res.event.value);
+          if (res.event.case === "boardEvent") this.o.onBoardEvent?.(res.event.value);
           if (res.event.case !== "snapshot") continue;
           this.snap = res.event.value;
           this.applied = res.position?.appliedIndex ?? 0n;

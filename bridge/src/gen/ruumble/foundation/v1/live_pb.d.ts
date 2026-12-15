@@ -8,6 +8,7 @@
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 import type { Actor, Position } from "./common_pb.js";
+import type { BoardEvent } from "./board_pb.js";
 import type { TaskEvent, TaskRequest } from "./taskboard_pb.js";
 import type { ChannelEquipment } from "./equipment_pb.js";
 import type { UserStatus } from "./status_pb.js";
@@ -55,10 +56,12 @@ export declare type WatchResponse = Message<"ruumble.foundation.v1.WatchResponse
     case: "snapshot";
   } | {
     /**
-     * @generated from field: ruumble.foundation.v1.BoardChanged board_changed = 3;
+     * Something happened on a board (BoardService); sent right after the command is applied.
+     *
+     * @generated from field: ruumble.foundation.v1.BoardEvent board_event = 3;
      */
-    value: BoardChanged;
-    case: "boardChanged";
+    value: BoardEvent;
+    case: "boardEvent";
   } | {
     /**
      * @generated from field: ruumble.foundation.v1.Talking talking = 4;
@@ -364,24 +367,6 @@ export declare type Permissions = Message<"ruumble.foundation.v1.Permissions"> &
  * Use `create(PermissionsSchema)` to create a new message.
  */
 export declare const PermissionsSchema: GenMessage<Permissions>;
-
-/**
- * Something on the board of this room changed; content is fetched with BoardService.ListPosts.
- *
- * @generated from message ruumble.foundation.v1.BoardChanged
- */
-export declare type BoardChanged = Message<"ruumble.foundation.v1.BoardChanged"> & {
-  /**
-   * @generated from field: uint32 channel_id = 1;
-   */
-  channelId: number;
-};
-
-/**
- * Describes the message ruumble.foundation.v1.BoardChanged.
- * Use `create(BoardChangedSchema)` to create a new message.
- */
-export declare const BoardChangedSchema: GenMessage<BoardChanged>;
 
 /**
  * @generated from message ruumble.foundation.v1.Talking

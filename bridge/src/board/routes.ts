@@ -14,22 +14,19 @@
  *   DELETE /api/board/posts/:id/reactions/:kind   take it back
  *   GET    /api/board/files/:id       attachment (images inline, everything else as download)
  */
-import { createReadStream } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { CopyRequest, NewPost, PinRequest, PostUpdate, REACTION_KINDS, ReactionKind, TaskToggle, setTask, ticketProjects, type BoardView, type Post, type Reaction, type TicketLinks } from "@ruumble/protocol";
 import { fail, RateLimiter, type Gate } from "../access.ts";
 import type { Hub, Viewer } from "../hub.ts";
 import { detectImage, imageSize, safeFileName } from "./media.ts";
-import type { BoardStore, StoredPost } from "./store.ts";
+import { BoardRefused, type Board, type BoardActor, type StoredPost } from "./board.ts";
 
 export interface BoardRouteOptions {
-  store: BoardStore;
+  board: Board;
   hub: Hub;
   /** who is asking and their Write permission (access.ts) */
   gate: Gate;
-  /** after pinning: notice to the plugins of those present (AP11.4) */
-  onNewPost?: (post: StoredPost, viewer: Viewer) => void;
   /** write operations per user and minute */
   writesPerMinute?: number;
 }
@@ -45,6 +42,12 @@ function aggregate(post: StoredPost, viewerHash: string): Reaction[] {
 export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): Promise<void> {
   const writes = new RateLimiter(o.writesPerMinute ?? 30);
   const rateLimited = (certHash: string) => writes.over(certHash);
+  const actor = (v: Viewer): BoardActor => ({ certHash: v.certHash, session: v.session, name: v.name });
+  /** the foundation's refusal as the REST error */
+  const refused = (reply: FastifyReply, e: unknown) => {
+    if (!(e instanceof BoardRefused)) throw e;
+    return fail(reply, e.code === "conflict" ? "invalid" : e.code);
+  };
 
   /** paired, Mumble connected (else not-paired), and in a room with a board */
   function room(req: FastifyRequest): { viewer: Viewer } | { error: "not-paired" | "no-board-here" } {
@@ -70,18 +73,20 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
     };
   }
 
+  const maxFileBytes = async () => (await o.board.settings()).maxFileMB * 1024 * 1024;
+
   app.get("/api/board", async (req, reply) => {
     const r = room(req);
     if ("error" in r) return fail(reply, r.error);
     const { viewer } = r;
     const isAdmin = await o.gate.mayWrite(viewer, viewer.channelId);
-    const stored = o.store.list(viewer.channelId);
+    const stored = await o.board.list(viewer.channelId);
     const posts = stored.map((p) => toView(p, viewer, isAdmin));
     // only projects mentioned in this room: which projects other rooms link stays there
-    const learned = o.store.ticketLinks();
+    const learned = await o.board.ticketLinks();
     const tickets: TicketLinks = {};
     for (const project of ticketProjects(stored.map((p) => p.text).join("\n"))) if (Object.hasOwn(learned, project)) tickets[project] = learned[project]!;
-    const view: BoardView = { channelId: viewer.channelId, channelName: o.hub.channelName(viewer.channelId), posts, pinned: o.store.pinned(viewer.channelId), tickets, maxFileBytes: o.store.maxFileBytes };
+    const view: BoardView = { channelId: viewer.channelId, channelName: o.hub.channelName(viewer.channelId), posts, pinned: await o.board.pinned(viewer.channelId), tickets, maxFileBytes: await maxFileBytes() };
     return view;
   });
 
@@ -95,21 +100,23 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
     if (rateLimited(viewer.certHash)) return fail(reply, "rate-limited");
     let attachmentName: string | undefined;
     if (input.kind === "image" || input.kind === "file") {
-      const att = input.attachmentId ? o.store.attachment(input.attachmentId) : null;
+      const att = input.attachmentId ? o.board.attachment(input.attachmentId) : null;
       if (!att) return fail(reply, "invalid");
       if (input.kind === "image" && !att.mime.startsWith("image/")) return fail(reply, "bad-type");
       attachmentName = safeFileName(input.attachmentName);
     } else if (input.attachmentId || !input.text.trim()) {
       return fail(reply, "invalid");
     }
-    const post = o.store.create({
-      channelId: viewer.channelId, kind: input.kind, text: input.text,
-      ...(input.language ? { language: input.language } : {}),
-      ...(input.attachmentId ? { attachmentId: input.attachmentId, attachmentName } : {}),
-      authorHash: viewer.certHash, authorName: viewer.name,
-    });
-    o.hub.boardChanged(viewer.channelId);
-    o.onNewPost?.(post, viewer);
+    let post: StoredPost;
+    try {
+      post = await o.board.create(actor(viewer), {
+        channelId: viewer.channelId, kind: input.kind, text: input.text,
+        ...(input.language ? { language: input.language } : {}),
+        ...(input.attachmentId ? { attachmentId: input.attachmentId, attachmentName } : {}),
+      });
+    } catch (e) {
+      return refused(reply, e);
+    }
     return reply.code(201).send(toView(post, viewer, await o.gate.mayWrite(viewer, viewer.channelId)));
   });
 
@@ -120,16 +127,18 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
   const uploadGate = async (req: FastifyRequest, reply: FastifyReply) => {
     const r = room(req);
     if ("error" in r) return fail(reply, r.error);
-    if (Number(req.headers["content-length"]) > o.store.maxFileBytes) return fail(reply, "too-large");
+    if (Number(req.headers["content-length"]) > (await maxFileBytes())) return fail(reply, "too-large");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
   };
   app.post("/api/board/uploads", { onRequest: uploadGate }, async (req, reply) => {
     const body = req.body as AsyncIterable<Uint8Array> | undefined;
     if (!body || typeof body[Symbol.asyncIterator] !== "function") return fail(reply, "invalid");
-    const file = await o.store.receive(body, o.store.maxFileBytes);
+    const viewer = o.gate.viewer(req);
+    if (!viewer) return fail(reply, "not-paired");
+    const file = await o.board.receive(body, await maxFileBytes());
     if (file === "too-large") return fail(reply, "too-large");
     if (file.size === 0) {
-      o.store.discard(file);
+      o.board.discard(file);
       return fail(reply, "invalid");
     }
     // always check the image type from the bytes; SVG and everything else counts as a file (never inline, ADR-0011)
@@ -140,34 +149,41 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
     const mime = imageMime ?? (/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(declared) && !declared.startsWith("image/") ? declared : "application/octet-stream");
     // the size is in the first bytes, except for a JPEG with very large metadata: then from the whole (image) file
     const dims = imageMime ? (imageSize(file.head, imageMime) ?? (file.size > file.head.length ? imageSize(await readFile(file.tmp), imageMime) : null)) : null;
-    const att = o.store.adopt(file, mime, dims ?? undefined);
+    const att = await o.board.adopt(actor(viewer), file, mime, dims ?? undefined);
     return reply.code(201).send({ ...att, name: safeFileName(req.headers["x-file-name"] as string | undefined), image: !!imageMime });
   });
 
   app.patch<{ Params: { id: string } }>("/api/board/posts/:id", async (req, reply) => {
     const r = room(req);
     if ("error" in r) return fail(reply, r.error);
-    const post = o.store.get(req.params.id);
+    const post = await o.board.get(req.params.id);
     if (!post) return fail(reply, "not-found");
     if (post.channelId !== r.viewer.channelId) return fail(reply, "not-in-room");
     const body = PostUpdate.safeParse(req.body);
     if (!body.success || ((post.kind === "text" || post.kind === "code") && !body.data.text.trim())) return fail(reply, "invalid");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    const updated = o.store.update(post.id, { text: body.data.text, ...(body.data.language ? { language: body.data.language } : {}) }, r.viewer.name)!;
-    o.hub.boardChanged(post.channelId);
-    return toView(updated, r.viewer, await o.gate.mayWrite(r.viewer, post.channelId));
+    try {
+      // a whole-text edit replaces what is there: made on the version just read
+      const updated = await o.board.update(actor(r.viewer), post.id, { text: body.data.text, ...(body.data.language ? { language: body.data.language } : {}) }, post.updatedAt);
+      return toView(updated, r.viewer, await o.gate.mayWrite(r.viewer, post.channelId));
+    } catch (e) {
+      return refused(reply, e);
+    }
   });
 
   app.delete<{ Params: { id: string } }>("/api/board/posts/:id", async (req, reply) => {
     const r = room(req);
     if ("error" in r) return fail(reply, r.error);
-    const post = o.store.get(req.params.id);
+    const post = await o.board.get(req.params.id);
     if (!post) return fail(reply, "not-found");
     if (post.channelId !== r.viewer.channelId) return fail(reply, "not-in-room");
     const allowed = post.authorHash === r.viewer.certHash || (await o.gate.mayWrite(r.viewer, post.channelId));
     if (!allowed) return fail(reply, "forbidden");
-    o.store.delete(post.id);
-    o.hub.boardChanged(post.channelId);
+    try {
+      await o.board.delete(actor(r.viewer), post.id);
+    } catch (e) {
+      return refused(reply, e);
+    }
     return reply.code(204).send();
   });
 
@@ -180,23 +196,20 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
     const { viewer } = r;
     const body = CopyRequest.safeParse(req.body);
     if (!body.success) return fail(reply, "invalid");
-    const post = o.store.get(req.params.id);
+    const post = await o.board.get(req.params.id);
     if (!post) return fail(reply, "not-found");
     if (post.channelId !== viewer.channelId) return fail(reply, "not-in-room");
     const target = body.data.channelId;
     if (target === viewer.channelId || !o.hub.isBoardRoom(target)) return fail(reply, "no-board-here");
     if (!o.hub.mayEnter(viewer.session, target)) return fail(reply, "forbidden");
     if (rateLimited(viewer.certHash)) return fail(reply, "rate-limited");
-    const copy = o.store.create({
-      channelId: target, kind: post.kind, text: post.text,
-      ...(post.language ? { language: post.language } : {}),
-      ...(post.attachment ? { attachmentId: post.attachment.id, attachmentName: post.attachment.name } : {}),
-      authorHash: viewer.certHash, authorName: viewer.name,
-      // a copy of a copy keeps naming the original author
-      copiedFrom: { roomName: o.hub.channelName(viewer.channelId), authorName: post.copiedFrom?.authorName ?? post.authorName },
-    });
-    o.hub.boardChanged(target);
-    o.onNewPost?.(copy, viewer);
+    let copy: StoredPost;
+    try {
+      // the foundation names where it came from; a copy of a copy keeps naming the original author
+      copy = await o.board.copy(actor(viewer), post.id, target);
+    } catch (e) {
+      return refused(reply, e);
+    }
     return reply.code(201).send(toView(copy, viewer, await o.gate.mayWrite(viewer, target)));
   });
 
@@ -207,37 +220,50 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
     const body = PinRequest.safeParse(req.body);
     if (!body.success) return fail(reply, "invalid");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    if (!o.store.pin(r.viewer.channelId, body.data.postId, body.data.title, r.viewer.name)) return fail(reply, "not-found");
-    o.hub.boardChanged(r.viewer.channelId);
-    return o.store.pinned(r.viewer.channelId);
+    const post = await o.board.get(body.data.postId);
+    if (!post || post.channelId !== r.viewer.channelId) return fail(reply, "not-found");
+    try {
+      return await o.board.pin(actor(r.viewer), body.data.postId, body.data.title);
+    } catch (e) {
+      return refused(reply, e);
+    }
   });
   app.delete("/api/board/pin", async (req, reply) => {
     const r = room(req);
     if ("error" in r) return fail(reply, r.error);
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    o.store.unpin(r.viewer.channelId);
-    o.hub.boardChanged(r.viewer.channelId);
+    try {
+      await o.board.unpin(actor(r.viewer));
+    } catch (e) {
+      return refused(reply, e);
+    }
     return reply.code(204).send();
   });
 
-  // task lists (A2): only "task N done / not done", the service changes exactly that line. Read, change and
-  // write run without an await in between, so two people ticking at the same time do not overwrite each other.
-  // Counts as an edit ("last edited by"), no Mumble notice.
+  // task lists (A2): only "task N done / not done", the service changes exactly that line. The edit names the version
+  // it was made on; when someone else changed the post meanwhile, it is done again on the new text, so two people
+  // ticking at the same time do not overwrite each other. Counts as an edit ("last edited by"), no Mumble notice.
   app.put<{ Params: { id: string; index: string } }>("/api/board/posts/:id/tasks/:index", async (req, reply) => {
     const r = room(req);
     if ("error" in r) return fail(reply, r.error);
     const body = TaskToggle.safeParse(req.body);
     if (!body.success || !/^\d{1,4}$/.test(req.params.index)) return fail(reply, "invalid");
-    const post = o.store.get(req.params.id);
-    if (!post) return fail(reply, "not-found");
-    if (post.channelId !== r.viewer.channelId) return fail(reply, "not-in-room");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    const text = post.kind === "text" ? setTask(post.text, Number(req.params.index), body.data.done) : null;
-    if (text === null) return fail(reply, "invalid"); // not a task list (any more) or no such task
-    // already in that state (e.g. two people ticked the same task): no edit
-    const updated = text === post.text ? post : o.store.update(post.id, { text, ...(post.language ? { language: post.language } : {}) }, r.viewer.name)!;
-    if (updated !== post) o.hub.boardChanged(post.channelId);
-    return toView(updated, r.viewer, await o.gate.mayWrite(r.viewer, post.channelId));
+    for (let attempt = 0; ; attempt++) {
+      const post = await o.board.get(req.params.id);
+      if (!post) return fail(reply, "not-found");
+      if (post.channelId !== r.viewer.channelId) return fail(reply, "not-in-room");
+      const text = post.kind === "text" ? setTask(post.text, Number(req.params.index), body.data.done) : null;
+      if (text === null) return fail(reply, "invalid"); // not a task list (any more) or no such task
+      // already in that state (e.g. two people ticked the same task): no edit
+      if (text === post.text) return toView(post, r.viewer, await o.gate.mayWrite(r.viewer, post.channelId));
+      try {
+        const updated = await o.board.update(actor(r.viewer), post.id, { text, ...(post.language ? { language: post.language } : {}) }, post.updatedAt);
+        return toView(updated, r.viewer, await o.gate.mayWrite(r.viewer, post.channelId));
+      } catch (e) {
+        if (!(e instanceof BoardRefused && e.code === "conflict" && attempt < 3)) return refused(reply, e);
+      }
+    }
   });
 
   // quick reactions (A1): no Mumble notice and no "edited by"; those present reload the board
@@ -246,13 +272,15 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
     if ("error" in r) return fail(reply, r.error);
     const kind = ReactionKind.safeParse(req.params.kind);
     if (!kind.success) return fail(reply, "invalid");
-    const post = o.store.get(req.params.id);
+    const post = await o.board.get(req.params.id);
     if (!post) return fail(reply, "not-found");
     if (post.channelId !== r.viewer.channelId) return fail(reply, "not-in-room");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    o.store.react(post.id, kind.data, on, { hash: r.viewer.certHash, name: r.viewer.name });
-    o.hub.boardChanged(post.channelId);
-    return toView(o.store.get(post.id)!, r.viewer, await o.gate.mayWrite(r.viewer, post.channelId));
+    try {
+      return toView(await o.board.react(actor(r.viewer), post.id, kind.data, on), r.viewer, await o.gate.mayWrite(r.viewer, post.channelId));
+    } catch (e) {
+      return refused(reply, e);
+    }
   };
   app.put<{ Params: { id: string; kind: string } }>("/api/board/posts/:id/reactions/:kind", reactRoute(true));
   app.delete<{ Params: { id: string; kind: string } }>("/api/board/posts/:id/reactions/:kind", reactRoute(false));
@@ -262,9 +290,11 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
     if ("error" in r) return fail(reply, r.error);
     if (!/^[0-9a-f]{64}$/.test(req.params.id)) return fail(reply, "not-found");
     // only attachments of posts in the current room
-    const post = o.store.list(r.viewer.channelId).find((p) => p.attachment?.id === req.params.id);
+    const post = (await o.board.list(r.viewer.channelId)).find((p) => p.attachment?.id === req.params.id);
     if (!post?.attachment) return fail(reply, "not-found");
     const a = post.attachment;
+    const file = await o.board.openFile(a.id);
+    if (!file) return fail(reply, "not-found");
     const inline = a.mime.startsWith("image/") && req.query.download === undefined;
     const name = encodeURIComponent(a.name || "file");
     return reply
@@ -273,6 +303,6 @@ export async function boardRoutes(app: FastifyInstance, o: BoardRouteOptions): P
       .header("X-Content-Type-Options", "nosniff")
       .header("Cache-Control", "private, max-age=3600")
       .header("Content-Disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`)
-      .send(createReadStream(o.store.filePath(a.id)));
+      .send(file);
   });
 }

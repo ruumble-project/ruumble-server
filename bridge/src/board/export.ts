@@ -3,9 +3,8 @@
  * `files/`. Markdown stays as written, code goes into a fenced block; the export is for admins, so it is in English
  * only and needs no localisation. The archive is streamed: files are read while it is sent.
  */
-import { createReadStream, existsSync } from "node:fs";
 import { Readable } from "node:stream";
-import type { BoardStore, StoredPost } from "./store.ts";
+import type { Board, StoredPost } from "./board.ts";
 import { zipStream, type ZipEntry } from "./zip.ts";
 
 /** "2026-10-03 14:05" in UTC, so the export reads the same everywhere */
@@ -61,25 +60,25 @@ export function boardMarkdown(roomName: string, posts: StoredPost[], files: Map<
   return lines.join("\n");
 }
 
-/** the whole board of a room as a ZIP stream; attachments missing on disk are named in `board.md` instead */
-export function exportBoard(store: BoardStore, channelId: number, roomName: string, now = Date.now()): { stream: Readable; posts: number; files: number; missing: number } {
-  const posts = store.list(channelId);
+/** the whole board of a room as a ZIP stream; attachments the foundation does not hold are named in `board.md` instead */
+export async function exportBoard(board: Board, channelId: number, roomName: string, now = Date.now()): Promise<{ stream: Readable; posts: number; files: number; missing: number }> {
+  const posts = await board.list(channelId);
   const taken = new Set<string>(["board.md"]);
   const files = new Map<string, string>();
   const entries: ZipEntry[] = [];
   let missing = 0;
   for (const p of posts) {
     if (!p.attachment || files.has(p.attachment.id)) continue;
-    const path = store.filePath(p.attachment.id);
-    if (!existsSync(path)) {
+    const file = await board.openFile(p.attachment.id);
+    if (!file) {
       missing++;
       continue;
     }
     const name = uniqueName(p.attachment.name || "file", taken);
     files.set(p.attachment.id, name);
-    entries.push({ name: `files/${name}`, data: () => createReadStream(path), compress: !p.attachment.mime.startsWith("image/"), date: new Date(p.createdAt) });
+    entries.push({ name: `files/${name}`, data: () => file, compress: !p.attachment.mime.startsWith("image/"), date: new Date(p.createdAt) });
   }
-  const md = boardMarkdown(roomName, posts, files, store.pinned(channelId)?.postId ?? null, now);
+  const md = boardMarkdown(roomName, posts, files, (await board.pinned(channelId))?.postId ?? null, now);
   const stream = Readable.from(zipStream([{ name: "board.md", data: Buffer.from(md, "utf8"), compress: true, date: new Date(now) }, ...entries]));
   return { stream, posts: posts.length, files: entries.length, missing };
 }

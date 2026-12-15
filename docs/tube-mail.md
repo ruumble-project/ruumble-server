@@ -61,7 +61,7 @@ Every recipient is a transfer of its own: one can accept now, another in an hour
 
 ## Effects on the server
 
-- **Bandwidth.** Every file crosses the server's line twice: in from the sender, out to each recipient. On a home server the upstream is shared with Mumble's voice. All tube mail transfers together are therefore limited to a rate set in the building maintenance ("Tube mail bandwidth", 16 Mbit/s by default, 0 = unlimited, `TUBE_MAIL_MBIT` sets the default). Raise it if the line allows.
+- **Bandwidth.** Every file crosses the server's line twice: in from the sender, out to each recipient. On a home server the upstream is shared with Mumble's voice. All tube mail transfers together are therefore limited to a rate set in the building maintenance ("Tube mail bandwidth", 16 Mbit/s by default, 0 = unlimited). Raise it if the line allows.
 - **Reverse proxy.** The pieces stay below the 1 MB that nginx accepts per request by default, so a proxy in front of Ruumble needs no changes, and nothing is buffered on its disk.
 - **Storage.** None. There is nothing to back up.
 

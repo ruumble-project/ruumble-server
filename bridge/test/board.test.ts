@@ -14,7 +14,8 @@ import { zipStream } from "../src/board/zip.ts";
 import { maintenanceRoutes } from "../src/maintenance.ts";
 import { crc32, inflateRawSync } from "node:zlib";
 import { boardRoutes } from "../src/board/routes.ts";
-import { BoardStore, MIGRATIONS } from "../src/board/store.ts";
+import { StoreBoard } from "./support/storeBoard.ts";
+import { BoardStore, MIGRATIONS } from "./support/boardStore.ts";
 import { Hub } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
@@ -87,281 +88,6 @@ describe("media", () => {
   });
 });
 
-describe("BoardStore", () => {
-  it("creates, lists newest first, edits and deletes", () => {
-    const { store } = tempStore();
-    const a = store.create({ channelId: 3, kind: "text", text: "first", authorHash: A, authorName: "Anna" });
-    const b = store.create({ channelId: 3, kind: "code", text: "x = 1", language: "python", authorHash: B, authorName: "Ben" });
-    store.create({ channelId: 4, kind: "text", text: "elsewhere", authorHash: A, authorName: "Anna" });
-    expect(store.list(3).map((p) => p.id)).toEqual([b.id, a.id]);
-    expect(store.channelsWithPosts()).toEqual([3, 4]);
-    expect(store.update(a.id, { text: "changed" }, "Ben")).toMatchObject({ text: "changed", updatedByName: "Ben" });
-    expect(store.delete(a.id)).toBe(true);
-    expect(store.delete(a.id)).toBe(false);
-    expect(store.get(b.id)?.language).toBe("python");
-  });
-
-  it("attachments: each content stored once, orphans are removed", () => {
-    const { store } = tempStore({ orphanMinutes: 0 });
-    const att = store.putFile(PNG, "image/png", { width: 64, height: 32 });
-    expect(store.putFile(PNG, "image/png").id).toBe(att.id);
-    const p = store.create({ channelId: 3, kind: "image", text: "", attachmentId: att.id, attachmentName: "image.png", authorHash: A, authorName: "Anna" });
-    expect(store.get(p.id)?.attachment).toMatchObject({ id: att.id, name: "image.png", mime: "image/png", width: 64 });
-    expect(existsSync(store.filePath(att.id))).toBe(true);
-    store.delete(p.id);
-    expect(store.attachment(att.id)).toBeNull();
-    expect(existsSync(store.filePath(att.id))).toBe(false);
-  });
-
-  it("deleting a post leaves other people's fresh uploads alone", () => {
-    const { store } = tempStore();
-    const mine = store.putFile(PNG, "image/png");
-    const p = store.create({ channelId: 3, kind: "image", text: "", attachmentId: mine.id, attachmentName: "a.png", authorHash: A, authorName: "Anna" });
-    const pending = store.putFile(Buffer.from("not pinned yet"), "text/plain"); // Ben is uploading right now
-    store.delete(p.id);
-    expect(store.attachment(mine.id)).toBeNull();
-    expect(store.attachment(pending.id)).not.toBeNull();
-    expect(existsSync(store.filePath(pending.id))).toBe(true);
-  });
-
-  it("retention 30 days, deleted channels after 7 days", () => {
-    let now = 1_000 * DAY;
-    const { store } = tempStore({ now: () => now, retentionDays: 30 });
-    store.create({ channelId: 3, kind: "text", text: "old", authorHash: A, authorName: "Anna" });
-    now += 10 * DAY;
-    store.create({ channelId: 5, kind: "text", text: "channel disappears", authorHash: A, authorName: "Anna" });
-    store.syncChannels(places([0, null, "Root"], [1, 0, "1F"], [3, 1, "Office"])); // channel 5 is gone
-    now += 8 * DAY;
-    expect(store.cleanup()).toEqual({ removed: 1, channels: [5] }); // channel 5 after 7 days
-    now += 13 * DAY; // post in 3 is now 31 days old
-    expect(store.cleanup().removed).toBe(1);
-    expect(store.channelsWithPosts()).toEqual([]);
-  });
-
-  it("reappeared channel is not deleted", () => {
-    let now = 0;
-    const { store } = tempStore({ now: () => now });
-    store.create({ channelId: 5, kind: "text", text: "x", authorHash: A, authorName: "Anna" });
-    store.syncChannels([]);
-    now += 3 * DAY;
-    store.syncChannels(places([0, null, "Root"], [1, 0, "1F"], [5, 1, "Office"]));
-    now += 5 * DAY;
-    expect(store.cleanup().removed).toBe(0);
-  });
-
-  it("quota: oldest posts with attachment first", () => {
-    let now = 0;
-    const { store } = tempStore({ quotaBytes: 250, orphanMinutes: 0, now: () => now });
-    const ids: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      now += 1000;
-      const att = store.putFile(Buffer.alloc(100, i + 1), "application/octet-stream");
-      ids.push(store.create({ channelId: 3, kind: "file", text: "", attachmentId: att.id, attachmentName: `f${i}`, authorHash: A, authorName: "Anna" }).id);
-    }
-    expect(store.usedBytes()).toBe(300);
-    expect(store.cleanup().removed).toBe(1);
-    expect(store.list(3).map((p) => p.id)).toEqual([ids[2], ids[1]]);
-  });
-
-  it("reactions: once per kind and person, oldest first, deleted with the post (A1)", () => {
-    let now = 1_000;
-    const { store } = tempStore({ now: () => now });
-    const p = store.create({ channelId: 3, kind: "text", text: "x", authorHash: A, authorName: "Anna" });
-    expect(store.react(p.id, "agree", true, { hash: B, name: "Ben" })).toBe(true);
-    now++;
-    store.react(p.id, "agree", true, { hash: A, name: "Anna" });
-    store.react(p.id, "agree", true, { hash: B, name: "Ben (new name)" }); // twice: no second reaction
-    store.react(p.id, "done", true, { hash: A, name: "Anna" });
-    expect(store.get(p.id)?.reactions).toEqual([
-      { kind: "agree", authorHash: B, authorName: "Ben" },
-      { kind: "agree", authorHash: A, authorName: "Anna" },
-      { kind: "done", authorHash: A, authorName: "Anna" },
-    ]);
-    expect(store.list(3)[0]?.reactions).toHaveLength(3);
-    store.react(p.id, "agree", false, { hash: B, name: "Ben" });
-    expect(store.get(p.id)?.reactions.map((r) => r.authorName)).toEqual(["Anna", "Anna"]);
-    expect(store.get(p.id)?.updatedByName).toBeUndefined(); // not an edit
-    expect(store.react("missing", "agree", true, { hash: A, name: "Anna" })).toBe(false);
-    store.delete(p.id);
-    const q = store.create({ channelId: 3, kind: "text", text: "y", authorHash: A, authorName: "Anna" });
-    expect(store.get(q.id)?.reactions).toEqual([]);
-  });
-
-  it("kept on top: one per room, replaced, removed with the post (A3)", () => {
-    let now = 5;
-    const { store } = tempStore({ now: () => now });
-    const a = store.create({ channelId: 3, kind: "text", text: "a", authorHash: A, authorName: "Anna" });
-    const b = store.create({ channelId: 3, kind: "text", text: "b", authorHash: A, authorName: "Anna" });
-    const other = store.create({ channelId: 4, kind: "text", text: "c", authorHash: A, authorName: "Anna" });
-    expect(store.pinned(3)).toBeNull();
-    expect(store.pin(3, other.id, "wrong room", "Anna")).toBe(false);
-    expect(store.pin(3, a.id, "First", "Anna")).toBe(true);
-    now = 6;
-    store.pin(3, b.id, "Second", "Ben"); // replaces
-    expect(store.pinned(3)).toEqual({ postId: b.id, title: "Second", pinnedByName: "Ben", pinnedAt: 6 });
-    store.pin(4, other.id, "Other room", "Ben");
-    store.delete(b.id);
-    expect(store.pinned(3)).toBeNull();
-    expect(store.pinned(4)?.postId).toBe(other.id);
-    store.unpin(4);
-    expect(store.pinned(4)).toBeNull();
-  });
-
-  it("ticket links: learned from issue links in all rooms, oldest post wins, forgotten with the post", () => {
-    const { store } = tempStore();
-    expect(store.ticketLinks()).toEqual({});
-    const first = store.create({ channelId: 3, kind: "text", text: "https://jira.example/browse/TAG-1", authorHash: A, authorName: "Anna" });
-    store.create({ channelId: 4, kind: "code", text: "// https://evil.example/browse/TAG-2\n// https://jira.example/browse/VKB-3", authorHash: B, authorName: "Ben" });
-    expect(store.ticketLinks()).toEqual({ TAG: "https://jira.example/browse/", VKB: "https://jira.example/browse/" });
-    store.update(first.id, { text: "no link any more" }, "Anna");
-    expect(store.ticketLinks().TAG).toBe("https://evil.example/browse/");
-    store.delete(store.list(4)[0]!.id);
-    expect(store.ticketLinks()).toEqual({});
-  });
-
-  it("ticket links: forgetting a project ignores older posts, newer ones teach it again (care)", () => {
-    let now = 1_000;
-    const { store } = tempStore({ now: () => now });
-    store.create({ channelId: 3, kind: "text", text: "https://wrong.example/browse/TAG-1 and https://jira.example/browse/VKB-3", authorHash: A, authorName: "Anna" });
-    expect(store.ticketLinks().TAG).toBe("https://wrong.example/browse/");
-    store.forgetTickets(["TAG"]);
-    expect(store.ticketLinks()).toEqual({ VKB: "https://jira.example/browse/" });
-    now += 1;
-    store.create({ channelId: 4, kind: "text", text: "https://jira.example/browse/TAG-2", authorHash: B, authorName: "Ben" });
-    expect(store.ticketLinks().TAG).toBe("https://jira.example/browse/");
-  });
-
-  it("care: clear a room, find and remove rooms and floors that are gone", () => {
-    let now = 0;
-    const { store } = tempStore({ now: () => now, orphanMinutes: 0 });
-    const building = places([0, null, "Root"], [1, 0, "1F"], [2, 1, "Office"], [3, 1, "Lab"], [4, 0, "2F"], [5, 4, "Archive"]);
-    store.syncChannels(building);
-    expect(store.orphanedRooms()).toEqual([]);
-    const att = store.putFile(PNG, "image/png");
-    store.create({ channelId: 2, kind: "text", text: "a", authorHash: A, authorName: "Anna" });
-    store.create({ channelId: 3, kind: "image", text: "", attachmentId: att.id, attachmentName: "a.png", authorHash: A, authorName: "Anna" });
-    store.create({ channelId: 3, kind: "text", text: "b", authorHash: A, authorName: "Anna" });
-    store.create({ channelId: 5, kind: "text", text: "c", authorHash: A, authorName: "Anna" });
-    store.create({ channelId: 9, kind: "text", text: "from before the places were known", authorHash: A, authorName: "Anna" });
-    expect(store.roomStats(3)).toEqual({ posts: 2, bytes: PNG.length });
-    // the same file posted twice is stored once and counts once
-    const twice = store.create({ channelId: 3, kind: "image", text: "", attachmentId: att.id, attachmentName: "b.png", authorHash: A, authorName: "Anna" });
-    expect(store.roomStats(3)).toEqual({ posts: 3, bytes: PNG.length });
-    expect(store.channelStats().get(3)).toMatchObject({ posts: 3, bytes: PNG.length });
-    store.delete(twice.id);
-    // Lab is deleted, the whole 2nd floor too; Office is renamed
-    now = 5;
-    store.syncChannels(places([0, null, "Root"], [1, 0, "1F"], [2, 1, "Office 1"]));
-    expect(store.orphanedRooms()).toEqual([
-      { channelId: 5, floorId: 4, name: "Archive", posts: 1, bytes: 0, goneSince: 5 },
-      { channelId: 3, floorId: 1, name: "Lab", posts: 2, bytes: PNG.length, goneSince: 5 },
-      { channelId: 9, floorId: null, name: "", posts: 1, bytes: 0, goneSince: 5 },
-    ]);
-    expect(store.placeName(4)).toBe("2F");
-    expect(store.placeName(2)).toBe("Office 1");
-    // existing rooms are never removed this way
-    expect(store.removeRooms([2, 3])).toBe(2);
-    expect(store.roomStats(2).posts).toBe(1);
-    expect(store.attachment(att.id)).toBeNull();
-    expect(store.placeName(3)).toBe(""); // forgotten with its data
-    expect(store.removeRooms([5])).toBe(1);
-    expect(store.placeName(4)).toBe(""); // its floor holds nothing any more
-    expect(store.clearRoom(2)).toBe(1);
-    expect(store.orphanedRooms().map((r) => r.channelId)).toEqual([9]);
-  });
-
-  it("care: delete old posts, statistics per room, move a board with its pin", () => {
-    let now = 100 * DAY;
-    const { store } = tempStore({ now: () => now, orphanMinutes: 0 });
-    store.syncChannels(places([0, null, "Root"], [1, 0, "1F"], [2, 1, "Office"], [3, 1, "Lab"]));
-    const att = store.putFile(PNG, "image/png");
-    const old = store.create({ channelId: 2, kind: "image", text: "", attachmentId: att.id, attachmentName: "a.png", authorHash: A, authorName: "Anna" });
-    now += 20 * DAY;
-    const fresh = store.create({ channelId: 2, kind: "text", text: "new", authorHash: A, authorName: "Anna" });
-    store.react(fresh.id, "agree", true, { hash: B, name: "Ben" });
-    store.pin(2, fresh.id, "Today", "Anna");
-    expect(store.postTimes(2)).toEqual([old.createdAt, fresh.createdAt]);
-    expect(store.channelStats().get(2)).toEqual({ posts: 2, bytes: PNG.length, newest: fresh.createdAt, oldest: old.createdAt });
-    expect(store.pruneRoom(2, now - 14 * DAY)).toBe(1);
-    expect(store.attachment(att.id)).toBeNull();
-    // move: posts, reactions and the pin come along; the target's own pin wins
-    const lab = store.create({ channelId: 3, kind: "text", text: "lab", authorHash: B, authorName: "Ben" });
-    expect(store.moveRoom(2, 3)).toBe(1);
-    expect(store.list(3).map((p) => p.id)).toEqual([lab.id, fresh.id]);
-    expect(store.get(fresh.id)?.reactions).toHaveLength(1);
-    expect(store.pinned(3)?.postId).toBe(fresh.id);
-    store.create({ channelId: 2, kind: "text", text: "again", authorHash: A, authorName: "Anna" });
-    store.pin(2, store.list(2)[0]!.id, "Other", "Anna");
-    store.moveRoom(2, 3);
-    expect(store.pinned(3)?.title).toBe("Today");
-    expect(store.pinned(2)).toBeNull();
-    expect(store.moveRoom(3, 3)).toBe(0);
-    expect(store.placeFloor(3)).toBe(1);
-    expect(store.placeFloor(1)).toBeNull();
-    expect(store.retentionDays).toBe(365);
-  });
-
-  it("building settings: defaults from the options, only differences stored, applied at once (ADR-0016)", () => {
-    let now = 100 * DAY;
-    const { store, dir } = tempStore({ retentionDays: 30, now: () => now });
-    expect(store.settings).toEqual({ retentionDays: 30, quotaMB: 2048, maxFileMB: 10, graceDays: 7, notifyNewPosts: true, tubeMailMbit: 16 });
-    store.create({ channelId: 3, kind: "text", text: "old", authorHash: A, authorName: "Anna" });
-    now += 20 * DAY;
-    store.saveSettings({ retentionDays: 14, quotaMB: 2048, maxFileMB: 2, graceDays: 0, notifyNewPosts: false, tubeMailMbit: 0 });
-    expect(store.retentionDays).toBe(14);
-    expect(store.maxFileBytes).toBe(2 * 1024 * 1024);
-    expect(store.quotaBytes).toBe(2048 * 1024 * 1024);
-    expect(store.cleanup().removed).toBe(1); // 20 days old, 14 days retention
-    store.close();
-    // reopened with another default: unchanged values follow the new default, changed ones stay
-    const again = new BoardStore(dir, { retentionDays: 60, quotaBytes: 4096 * 1024 * 1024 });
-    expect(again.settings).toEqual({ retentionDays: 14, quotaMB: 4096, maxFileMB: 2, graceDays: 0, notifyNewPosts: false, tubeMailMbit: 0 });
-    expect(again.settingDefaults.retentionDays).toBe(60);
-    again.saveSettings(again.settingDefaults);
-    expect(again.settings).toEqual(again.settingDefaults);
-  });
-
-  it("care: a room moved out of the floor plan keeps its last floor", () => {
-    const { store } = tempStore();
-    store.syncChannels(places([0, null, "Root"], [1, 0, "1F"], [2, 1, "Office"], [3, 1, "Lab"]));
-    store.create({ channelId: 3, kind: "text", text: "x", authorHash: A, authorName: "Anna" });
-    store.syncChannels(places([0, null, "Root"], [1, 0, "1F"], [2, 1, "Office"], [3, 2, "Lab"])); // now below Office
-    expect(store.orphanedRooms()).toEqual([{ channelId: 3, floorId: 1, name: "Lab", posts: 1, bytes: 0, goneSince: null }]);
-  });
-
-  it("migration 3 keeps existing reactions and allows the new kinds", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ruumble-board-"));
-    const old = new Database(join(dir, "board.sqlite"));
-    old.exec(MIGRATIONS[0]!);
-    old.exec(MIGRATIONS[1]!);
-    old.pragma("user_version = 2");
-    old.exec("INSERT INTO posts VALUES ('p1', 3, 'text', 'x', NULL, NULL, NULL, 'h', 'Anna', 1, 1, NULL)");
-    old.exec("INSERT INTO reactions VALUES ('p1', 'agree', 'h', 'Anna', 1)");
-    expect(() => old.exec("INSERT INTO reactions VALUES ('p1', 'birthday', 'h', 'Anna', 2)")).toThrow(/CHECK/);
-    old.close();
-    const store = new BoardStore(dir);
-    expect(store.get("p1")?.reactions).toEqual([{ kind: "agree", authorHash: "h", authorName: "Anna" }]);
-    store.react("p1", "birthday", true, { hash: "h", name: "Anna" });
-    expect(store.get("p1")?.reactions.map((r) => r.kind)).toEqual(["agree", "birthday"]);
-    store.delete("p1"); // cascade still in place after the rebuild
-    expect(store.react("p1", "agree", true, { hash: "h", name: "Anna" })).toBe(false);
-  });
-
-  it("migration is repeatable, backup contains database and attachments", async () => {
-    const { store, dir } = tempStore();
-    const att = store.putFile(PNG, "image/png");
-    store.create({ channelId: 3, kind: "image", text: "", attachmentId: att.id, attachmentName: "b.png", authorHash: A, authorName: "Anna" });
-    const target = mkdtempSync(join(tmpdir(), "ruumble-backup-"));
-    await store.backup(target);
-    store.close();
-    const restored = new BoardStore(target);
-    expect(restored.list(3)).toHaveLength(1);
-    expect(existsSync(restored.filePath(att.id))).toBe(true);
-    restored.close();
-    expect(new BoardStore(dir).list(3)).toHaveLength(1); // reopening: migration does not apply twice
-  });
-});
-
 describe("REST /api/board", () => {
   async function setup() {
     const source = new FakeSource();
@@ -377,12 +103,12 @@ describe("REST /api/board", () => {
     for (const [session, hash, rec] of [[7, A, plugins.anna], [8, B, plugins.ben]] as const) {
       await hub.pluginConnected(rec.conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session, certHash: hash, pluginVersion: "0", paired: true }));
     }
-    const notified: string[] = [];
+    const board = new StoreBoard(store, hub);
+    const notified = board.posted;
     const app = Fastify();
     await app.register(boardRoutes, {
-      store, hub,
+      board, hub,
       gate: new Gate({ hub, source, certHashOf: (c) => (c === "anna" ? A : c === "ben" ? B : c === "stranger" ? "c".repeat(40) : null) }),
-      onNewPost: (p) => notified.push(p.id),
       writesPerMinute: 5,
     });
     const as = (cookie: string) => ({ cookie });
@@ -701,9 +427,8 @@ describe("REST /api/care (ADR-0014)", () => {
     }
     const app = Fastify();
     await app.register(careRoutes, {
-      store, hub,
+      board: new StoreBoard(store, hub, () => clock.now), hub,
       gate: new Gate({ hub, source, certHashOf: (c) => (c === "anna" ? A : c === "ben" ? B : null) }),
-      onChanged: (id, viewer, change) => notifyCare(hub, id, viewer, change),
       actionsPerMinute: 4,
       now: () => clock.now,
     });
@@ -946,8 +671,9 @@ describe("REST /api/maintenance (ADR-0016)", () => {
     const app = Fastify();
     const certHashOf = (c: string | undefined) => (c === "anna" ? A : c === "ben" ? B : null);
     const gate = new Gate({ hub, source, certHashOf });
-    await app.register(maintenanceRoutes, { store, gate, log: (_m, extra) => void logged.push(extra ?? {}) });
-    await app.register(boardRoutes, { store, hub, gate });
+    const board = new StoreBoard(store, hub);
+    await app.register(maintenanceRoutes, { board, gate, log: (_m, extra) => void logged.push(extra ?? {}) });
+    await app.register(boardRoutes, { board, hub, gate });
     return { app, store, logged, as: (cookie: string) => ({ cookie }) };
   }
 

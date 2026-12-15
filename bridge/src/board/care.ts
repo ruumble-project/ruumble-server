@@ -20,18 +20,15 @@ import { BuildingCleanup, FloorCleanup, FloorTransfer, PRUNE_DAYS, RoomPrune, Ti
 import { fail, RateLimiter, type Gate } from "../access.ts";
 import type { Hub, Viewer } from "../hub.ts";
 import { exportBoard } from "./export.ts";
-import type { CareChange } from "./notify.ts";
-import type { BoardStore, OrphanedRoom } from "./store.ts";
+import { CareView, type Board, type BoardActor, type OrphanedRoom } from "./board.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 export interface CareRouteOptions {
-  store: BoardStore;
+  board: Board;
   hub: Hub;
   /** who is asking and their Write permission (access.ts) */
   gate: Gate;
-  /** after care changed a board: notice to the people present */
-  onChanged?: (channelId: number, viewer: Viewer, change: CareChange) => void;
   now?: () => number;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
   /** care actions per user and minute */
@@ -75,12 +72,15 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
 
   const channelParam = (raw: string) => (/^\d{1,9}$/.test(raw) ? Number(raw) : -1);
   const now = o.now ?? Date.now;
+  const actor = (v: Viewer): BoardActor => ({ certHash: v.certHash, session: v.session, name: v.name });
+  /** the board's stats at this moment, with the building as it is now */
+  const view = async () => new CareView(await o.board.stats(), o.hub);
 
   /** name of a room or floor: current, else last known */
-  const nameOf = (id: number) => o.hub.channelName(id) || o.store.placeName(id);
+  const nameOf = (v: CareView, id: number) => o.hub.channelName(id) || v.placeName(id);
 
   /** the floor a room belongs to: current, else last known, else the root channel */
-  const floorFor = (id: number) => o.hub.floorOf(id) ?? o.store.placeFloor(id) ?? 0;
+  const floorFor = (v: CareView, id: number) => o.hub.floorOf(id) ?? v.placeFloor(id) ?? 0;
 
   // ---------------------------------------------------------------- Room
 
@@ -88,16 +88,17 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     const id = channelParam(req.params.id);
     const r = await caretaker(req, o.hub.isBoardRoom(id));
     if ("error" in r) return fail(reply, r.error);
-    const times = o.store.postTimes(id);
+    const v = await view();
+    const times = v.postTimes(id);
     const t = now();
-    const view: RoomCare = {
-      channelId: id, name: o.hub.channelName(id), ...o.store.roomStats(id),
+    const room: RoomCare = {
+      channelId: id, name: o.hub.channelName(id), ...v.roomStats(id),
       newest: times.at(-1) ?? null, oldest: times[0] ?? null,
-      retentionDays: o.store.retentionDays,
+      retentionDays: (await o.board.settings()).retentionDays,
       olderThan: PRUNE_DAYS.map((days) => ({ days, posts: times.filter((c) => c < t - days * DAY).length })),
       ...(o.tasksOf ? { tasks: o.tasksOf(id) } : {}),
     };
-    return view;
+    return room;
   });
 
   app.post<{ Params: { id: string } }>("/api/care/rooms/:id/prune", async (req, reply) => {
@@ -108,12 +109,8 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     if (!body.success) return fail(reply, "invalid");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
     const { days } = body.data;
-    const posts = o.store.pruneRoom(id, now() - days * DAY);
+    const posts = await o.board.pruneRoom(actor(r.viewer), id, days);
     o.log?.("Old posts removed", { channel: id, days, posts, by: r.viewer.name });
-    if (posts) {
-      o.hub.boardChanged(id);
-      o.onChanged?.(id, r.viewer, { kind: "pruned", days });
-    }
     const done: CareDone = { posts };
     return done;
   });
@@ -124,7 +121,7 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     if ("error" in r) return fail(reply, r.error);
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
     const name = o.hub.channelName(id);
-    const archive = exportBoard(o.store, id, name, now());
+    const archive = await exportBoard(o.board, id, name, now());
     o.log?.("Board exported", { channel: id, posts: archive.posts, files: archive.files, missing: archive.missing, by: r.viewer.name });
     archive.stream.on("error", (e) => o.log?.("Board export aborted", { channel: id, error: String(e) }));
     const file = `board-${name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "") || id}-${new Date(now()).toISOString().slice(0, 10)}.zip`;
@@ -140,46 +137,43 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     const r = await caretaker(req, o.hub.isBoardRoom(id));
     if ("error" in r) return fail(reply, r.error);
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    const posts = o.store.clearRoom(id);
+    const posts = await o.board.clearRoom(actor(r.viewer), id);
     o.log?.("Board cleared", { channel: id, posts, by: r.viewer.name });
-    if (posts) {
-      o.hub.boardChanged(id);
-      o.onChanged?.(id, r.viewer, { kind: "cleared" });
-    }
     const done: CareDone = { posts };
     return done;
   });
 
   // ---------------------------------------------------------------- Floor
 
-  const floorOrphans = (floorId: number) => o.store.orphanedRooms().filter((r) => r.floorId === floorId);
+  const floorOrphans = (v: CareView, floorId: number) => v.orphanedRooms().filter((r) => r.floorId === floorId);
 
   app.get<{ Params: { id: string } }>("/api/care/floors/:id", async (req, reply) => {
     const id = channelParam(req.params.id);
     const r = await caretaker(req, o.hub.isFloor(id));
     if ("error" in r) return fail(reply, r.error);
-    const stats = o.store.channelStats();
+    const v = await view();
+    const stats = v.stats.channels;
     const rooms = o.hub.floorPlan().find((f) => f.id === id)?.rooms ?? [];
-    const view: FloorCare = {
+    const floor: FloorCare = {
       channelId: id,
       name: o.hub.channelName(id),
-      graceDays: o.store.settings.graceDays,
+      graceDays: (await o.board.settings()).graceDays,
       rooms: rooms.map((room) => {
         const st = stats.get(room.id);
         return { channelId: room.id, name: room.name, posts: st?.posts ?? 0, bytes: st?.bytes ?? 0, newest: st?.newest ?? null };
       }),
-      orphans: floorOrphans(id).map(({ channelId, name, posts, bytes, goneSince }) => ({ channelId, name, posts, bytes, goneSince })),
-      sources: transferSources(stats),
+      orphans: floorOrphans(v, id).map(({ channelId, name, posts, bytes, goneSince }) => ({ channelId, name, posts, bytes, goneSince })),
+      sources: transferSources(v),
     };
-    return view;
+    return floor;
   });
 
   /** every room in the database with posts (the building admin may tend them all) */
-  function transferSources(stats: Map<number, { posts: number }>): TransferSource[] {
+  function transferSources(v: CareView): TransferSource[] {
     const list: TransferSource[] = [];
-    for (const [id, st] of stats) {
-      const floor = floorFor(id);
-      list.push({ channelId: id, name: nameOf(id) || `#${id}`, floorName: floor === 0 ? "" : nameOf(floor), posts: st.posts, gone: !o.hub.isBoardRoom(id) });
+    for (const [id, st] of v.stats.channels) {
+      const floor = floorFor(v, id);
+      list.push({ channelId: id, name: nameOf(v, id) || `#${id}`, floorName: floor === 0 ? "" : nameOf(v, floor), posts: st.posts, gone: !o.hub.isBoardRoom(id) });
     }
     return list.sort((a, b) => a.floorName.localeCompare(b.floorName, "de") || a.name.localeCompare(b.name, "de"));
   }
@@ -193,14 +187,11 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     if (!body.success) return fail(reply, "invalid");
     const { from, to } = body.data;
     if (o.hub.floorOf(to) !== id || from === to) return fail(reply, "invalid");
-    if (!o.store.channelStats().has(from)) return fail(reply, "not-found");
+    const v = await view();
+    if (!v.stats.channels.has(from)) return fail(reply, "not-found");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    const fromName = nameOf(from);
-    const posts = o.store.moveRoom(from, to);
+    const posts = await o.board.moveRoom(actor(r.viewer), from, to);
     o.log?.("Board moved", { from, to, posts, by: r.viewer.name });
-    o.hub.boardChanged(from);
-    o.hub.boardChanged(to);
-    o.onChanged?.(to, r.viewer, { kind: "moved", posts, from: fromName });
     const done: CareDone = { posts };
     return done;
   });
@@ -214,8 +205,8 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
     // only rooms that are still gone and were on this floor: a room that came back keeps its board
     const wanted = new Set(body.data.rooms);
-    const rooms = floorOrphans(id).filter((x) => wanted.has(x.channelId)).map((x) => x.channelId);
-    const posts = o.store.removeRooms(rooms);
+    const rooms = floorOrphans(await view(), id).filter((x) => wanted.has(x.channelId)).map((x) => x.channelId);
+    const posts = await o.board.removeRooms(actor(r.viewer), rooms);
     o.log?.("Rooms removed from storage", { floor: id, rooms, posts, by: r.viewer.name });
     const done: CareDone = { posts };
     return done;
@@ -223,26 +214,28 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
 
   // ---------------------------------------------------------------- Building
 
-  const buildingOrphans = () => orphanedFloors(o.store.orphanedRooms(), (id) => o.hub.isFloor(id), (id) => o.store.placeName(id));
+  const buildingOrphans = (v: CareView) => orphanedFloors(v.orphanedRooms(), (id) => o.hub.isFloor(id), (id) => v.placeName(id));
 
   app.get("/api/care/building", async (req, reply) => {
     const r = await caretaker(req, true);
     if ("error" in r) return fail(reply, r.error);
-    const learned = o.store.ticketLinks();
+    const learned = await o.board.ticketLinks();
     const tickets: TicketLinks = {};
     for (const p of Object.keys(learned).sort()) tickets[p] = learned[p]!;
-    const stats = o.store.channelStats();
+    const v = await view();
+    const stats = v.stats.channels;
+    const settings = await o.board.settings();
     const floors: FloorSummary[] = o.hub.floorPlan().map((f) => {
       const used = f.rooms.flatMap((room) => (stats.has(room.id) ? [stats.get(room.id)!] : []));
       return { channelId: f.id, name: f.name, rooms: used.length, posts: used.reduce((n, x) => n + x.posts, 0), bytes: used.reduce((n, x) => n + x.bytes, 0) };
     });
-    const view: BuildingCare = {
-      storage: { usedBytes: o.store.usedBytes(), quotaBytes: o.store.quotaBytes, retentionDays: o.store.retentionDays, graceDays: o.store.settings.graceDays },
+    const building: BuildingCare = {
+      storage: { usedBytes: v.stats.usedBytes, quotaBytes: settings.quotaMB * 1024 * 1024, retentionDays: settings.retentionDays, graceDays: settings.graceDays },
       floors,
-      orphans: buildingOrphans(),
+      orphans: buildingOrphans(v),
       tickets,
     };
-    return view;
+    return building;
   });
 
   app.post("/api/care/building/cleanup", async (req, reply) => {
@@ -252,8 +245,8 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     if (!body.success) return fail(reply, "invalid");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
     const floors = new Set(body.data.floors);
-    const rooms = o.store.orphanedRooms().filter((x) => floors.has(x.floorId) && (x.floorId === null || !o.hub.isFloor(x.floorId))).map((x) => x.channelId);
-    const posts = o.store.removeRooms(rooms);
+    const rooms = (await view()).orphanedRooms().filter((x) => floors.has(x.floorId) && (x.floorId === null || !o.hub.isFloor(x.floorId))).map((x) => x.channelId);
+    const posts = await o.board.removeRooms(actor(r.viewer), rooms);
     o.log?.("Floors removed from storage", { floors: [...floors], rooms: rooms.length, posts, by: r.viewer.name });
     const done: CareDone = { posts };
     return done;
@@ -265,13 +258,13 @@ export async function careRoutes(app: FastifyInstance, o: CareRouteOptions): Pro
     const body = TicketsForget.safeParse(req.body);
     if (!body.success) return fail(reply, "invalid");
     if (rateLimited(r.viewer.certHash)) return fail(reply, "rate-limited");
-    const learned = o.store.ticketLinks();
+    const learned = await o.board.ticketLinks();
     const projects = body.data.projects.filter((p) => Object.hasOwn(learned, p));
     if (projects.length) {
-      o.store.forgetTickets(projects);
+      await o.board.forgetTickets(actor(r.viewer), projects);
       o.log?.("Ticket links forgotten", { projects, by: r.viewer.name });
       // learned links count in every room naming the project: open boards reload
-      for (const c of o.store.channelsWithPosts()) o.hub.boardChanged(c);
+      for (const c of (await view()).channelsWithPosts()) o.hub.boardChanged(c);
     }
     return reply.code(204).send();
   });
