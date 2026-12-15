@@ -150,7 +150,7 @@ const equipment: Equipments = new Equipments({
 const tasks: Tasks = new Tasks({ requests: () => source.state?.taskRequests ?? [], transport: source.transport, caughtUp: (i) => source.caughtUp(i) });
 const taskEvents = taskEventHandler(hub, tasks);
 // the board (ADR-0011), its care and the building settings: kept by the foundation (ADR-0038)
-const board = new FoundationBoard({ transport: source.transport, caughtUp: (i) => source.caughtUp(i) });
+const board = new FoundationBoard({ transport: source.transport });
 const boardEvents = boardEventHandler(hub, board);
 /** the settings read most often (tube mail's bandwidth), kept for a minute */
 let settings: BuildingSettings | null = null;

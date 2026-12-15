@@ -69,8 +69,7 @@ describe("FoundationBoard: the board on the node (ADR-0038)", () => {
       getSettings: () => ({ settings: { retentionDays: 30, quotaMb: 100, maxFileMb: 5, graceDays: 2, notifyNewPosts: false, tubeMailMbit: 0 }, defaults: { retentionDays: 365, quotaMb: 2048, maxFileMb: 10, graceDays: 7, notifyNewPosts: true, tubeMailMbit: 16 } }),
     });
   });
-  const caught: bigint[] = [];
-  const board = new FoundationBoard({ transport, caughtUp: async (i) => void caught.push(i) });
+  const board = new FoundationBoard({ transport });
 
   it("an upload goes into the BlobService; the post carries its type and image size; the file comes back", async () => {
     const data = Buffer.alloc(5000, 7);
@@ -81,7 +80,6 @@ describe("FoundationBoard: the board on the node (ADR-0038)", () => {
     const post = await board.create(anna, { channelId: 2, kind: "image", text: "", attachmentId: file.id, attachmentName: "a.png" });
     expect(created[0]!.attachment).toMatchObject({ blobHash: file.id, name: "a.png", mime: "image/png", size: 5000n, width: 3, height: 4 });
     expect(post).toMatchObject({ id: "p1", kind: "image", attachment: { id: file.id, name: "a.png", width: 3 } });
-    expect(caught).toEqual([3n]); // waited for the snapshot of the command
     const back = await board.openFile(file.id);
     const parts: Buffer[] = [];
     for await (const c of back!) parts.push(c as Buffer);

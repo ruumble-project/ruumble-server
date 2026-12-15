@@ -287,8 +287,6 @@ const settingsOf = (s: FSettings | undefined): BuildingSettings => ({
 
 export interface FoundationBoardOptions {
   transport: Transport;
-  /** resolves once a snapshot at or after this log position has arrived (FoundationLive.caughtUp) */
-  caughtUp?: (index: bigint) => Promise<void>;
   /** where uploads wait while they are hashed; a directory of its own under the system's temporary directory */
   tmpDir?: string;
   now?: () => number;
@@ -324,7 +322,10 @@ export class FoundationBoard implements Board {
     this.links = null;
   }
 
-  /** runs a command, waits for the snapshot that holds it, and turns the foundation's refusals into BoardRefused */
+  /**
+   * runs a command and turns the foundation's refusals into BoardRefused. No wait for a snapshot: the board is not in
+   * it, and the node has applied the command before it answers, so the next read on the node sees it.
+   */
   private async run<T extends { position?: { appliedIndex: bigint } }>(call: () => Promise<T>): Promise<T> {
     let res: T;
     try {
@@ -339,7 +340,6 @@ export class FoundationBoard implements Board {
       throw e;
     }
     this.changed();
-    if (res.position && this.o.caughtUp) await this.o.caughtUp(res.position.appliedIndex);
     return res;
   }
 
