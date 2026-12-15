@@ -18,6 +18,7 @@
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 import type { Actor, Position } from "./common_pb.js";
+import type { BuildingSettings } from "./maintenance_pb.js";
 
 /**
  * Describes the file ruumble/foundation/v1/board.proto.
@@ -1257,6 +1258,13 @@ export declare type ImportBoardRequest = Message<"ruumble.foundation.v1.ImportBo
    * @generated from field: repeated ruumble.foundation.v1.ForgottenProject forgotten = 5;
    */
   forgotten: ForgottenProject[];
+
+  /**
+   * The building settings the service kept; unset: the defaults stay.
+   *
+   * @generated from field: ruumble.foundation.v1.BuildingSettings settings = 6;
+   */
+  settings?: BuildingSettings | undefined;
 };
 
 /**

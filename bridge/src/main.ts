@@ -37,6 +37,7 @@ import { AvatarCache } from "./avatars.ts";
 import { careRoutes } from "./board/care.ts";
 import { FoundationBoard } from "./board/board.ts";
 import { boardEventHandler } from "./board/events.ts";
+import { importBoardFiles } from "./board/import.ts";
 import { boardRoutes } from "./board/routes.ts";
 import { Hub, personIdOf, type AddressCheck } from "./hub.ts";
 import { keepAlive } from "./keepalive.ts";
@@ -165,6 +166,8 @@ void source.next(10_000).then(async () => {
     const certOf = new Map(pairing.keys().map((k) => [personIdOf(k.certHash), k.certHash] as const));
     const requests = await importTaskFile(resolve(dataDir, "taskboard.json"), source.transport, (person) => certOf.get(person) ?? null);
     if (requests !== null) log("Task board taken over by the foundation", { requests });
+    const boardDone = await importBoardFiles(dataDir, source.transport);
+    if (boardDone) log("Board taken over by the foundation", { ...boardDone });
   } catch (e) {
     app.log.warn({ error: String(e) }, "Equipment not taken over yet; trying again at the next start");
   }
