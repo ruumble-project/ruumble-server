@@ -126,9 +126,9 @@ test.describe("Task board", () => {
   });
 
   test("tooltips: only the name, the key behind it where it works (the own room's board)", async ({ page }) => {
-    await expect(board(page, "Let's talk")).toHaveAttribute("title", "Task board (H)");
+    await expect(board(page, "Let's talk")).toHaveAttribute("title", "Task board · key H");
     await expect(board(page, "Ben's office")).toHaveAttribute("title", "Task board");
-    await expect(page.getByRole("button", { name: "Show board" })).toHaveAttribute("title", "Board (B)");
+    await expect(page.getByRole("button", { name: "Show board" })).toHaveAttribute("title", "Board · key B");
   });
 
   test("H shows and hides the own room's task board; M opens the building overview", async ({ page }) => {

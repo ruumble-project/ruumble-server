@@ -188,7 +188,7 @@
       {/if}
     </div>
     <button
-      type="button" class="tool" aria-label={t().board.hide} title={t().board.withKey(t().board.hide, SHORTCUT_KEYS.toggleBoard)}
+      type="button" class="tool" aria-label={t().board.hide} title={t().common.withKey(t().board.hide, SHORTCUT_KEYS.toggleBoard)}
       aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()} onclick={() => app.closeBoard()}
     >
       {#if app.boardFloating && app.boardSide === "left"}<ChevronLeft size={20} />{:else}<ChevronRight size={20} />{/if}

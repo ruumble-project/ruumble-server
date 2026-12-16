@@ -227,7 +227,7 @@
             <span class="elevator-icon"><ArrowDownUp size={18} /></span>{t().core.elevator}
             <!-- everyone online, opens the building overview: cross-section and directory board (ADR-0019) -->
             <!-- right click in Ruumble Client: Mumble's menu of the whole building (the root channel: add a floor) -->
-            <button type="button" class="overview-link" title={`${t().overview.open} (${SHORTCUT_KEYS.overview.toUpperCase()})`} onclick={() => act(() => app.openOverview())} oncontextmenu={(e) => contextMenu(admin, e, 0)}>
+            <button type="button" class="overview-link" title={t().common.withKey(t().overview.open, SHORTCUT_KEYS.overview)} onclick={() => act(() => app.openOverview())} oncontextmenu={(e) => contextMenu(admin, e, 0)}>
               <span class="online"><span class="dot" aria-hidden="true"></span>{t().header.online(building.online)}</span>
               <Building2 size={15} aria-hidden="true" />
             </button>
@@ -316,7 +316,7 @@
                   <span class="tile-icon"><Plant size={18} /></span><span>{here.kind === "room" ? t().roomMenu.roomCare : t().roomMenu.floorCare}</span>
                 </button>
                 <button type="button" class="tile" aria-pressed={app.boardOpen} disabled={app.inCafeteria} aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()}
-                  title={`${t().roomMenu.board} (${SHORTCUT_KEYS.toggleBoard.toUpperCase()})`} onclick={() => { open = null; app.toggleBoard(); }}>
+                  title={t().common.withKey(t().roomMenu.board, SHORTCUT_KEYS.toggleBoard)} onclick={() => { open = null; app.toggleBoard(); }}>
                   <span class="tile-icon"><BoardNotes /></span><span class="tile-label">{t().roomMenu.board}<kbd class="tile-key">{SHORTCUT_KEYS.toggleBoard.toUpperCase()}</kbd></span>
                 </button>
               </div>

@@ -359,7 +359,7 @@
     type="button"
     class="notes toggle"
     aria-label={boardLabel}
-    title={`${t().board.title} (${SHORTCUT_KEYS.toggleBoard.toUpperCase()})`}
+    title={t().common.withKey(t().board.title, SHORTCUT_KEYS.toggleBoard)}
     aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()}
     aria-expanded={boardOpen}
     aria-controls="board-panel"
@@ -396,7 +396,7 @@
     class="taskboard-spot taskboard-{variant}"
     class:active={taskboardOpen}
     aria-label={taskboardText}
-    title={space.isSelf ? `${t().taskboard.title} (${SHORTCUT_KEYS.taskboard.toUpperCase()})` : t().taskboard.title}
+    title={space.isSelf ? t().common.withKey(t().taskboard.title, SHORTCUT_KEYS.taskboard) : t().taskboard.title}
     aria-expanded={taskboardOpen}
     aria-controls="taskboard-panel"
     data-taskboard={space.channelId}

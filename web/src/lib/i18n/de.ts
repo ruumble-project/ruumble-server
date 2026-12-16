@@ -10,6 +10,8 @@ export const de = {
   common: {
     ok: "Ok",
     close: "Schließen",
+    /** a tooltip with the keyboard shortcut, clearly a key (a number in brackets would read as a count) */
+    withKey: (label: string, ...keys: string[]) => `${label} · Taste ${keys.map((k) => String(k).replace(/^[a-z]$/, (c) => c.toUpperCase())).join(" oder ")}`,
     download: "Herunterladen",
     yes: "Ja",
     no: "Nein",
@@ -189,8 +191,6 @@ export const de = {
     showUnseen: (n: number) => `Pinnwand einblenden – ${n === 1 ? "1 neuer Beitrag" : `${n} neue Beiträge`}`,
     /** button above the list when new posts arrived out of view */
     newAbove: (n: number) => (n === 1 ? "1 neuer Beitrag" : `${n} neue Beiträge`),
-    /** tooltip with the keyboard shortcut */
-    withKey: (label: string, key: string) => `${label} (${key.toUpperCase()})`,
     hide: "Pinnwand ausblenden",
     insideOnly: "Die Pinnwand ist nur für Personen in diesem Raum zugänglich",
     view: "Ansicht",
@@ -479,12 +479,12 @@ export const de = {
   shortcuts: {
     title: "Tastenkürzel",
     menu: "Tastenkürzel",
-    toggleBoard: "Pinnwand ein- und ausblenden",
-    taskboard: "Aufgabentafel des Raums ein- und ausblenden",
+    toggleBoard: "Pinnwand: ein- und ausblenden",
+    taskboard: "Aufgaben: die Aufgabentafel des eigenen Raums ein- und ausblenden",
     overview: "Gebäudeübersicht",
     status: "Mein Status",
     help: "Diese Übersicht",
-    chat: "Ruumble in a box: öffnen und schließen",
+    chat: "Ruumble in a Box: öffnen und schließen",
     escape: "Dialog oder Gespräche schließen",
     note: "Kürzel wirken nicht beim Tippen und nicht in einem offenen Dialog.",
   },

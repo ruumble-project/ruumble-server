@@ -82,6 +82,13 @@ describe("UI language", () => {
     expect([0, 1, 2].map((n) => en.sidebar.tasks(n))).toEqual(["Task board", "Task board, 1 open request", "Task board, 2 open requests"]);
   });
 
+  it("tooltips name the key as a key, never as a number in brackets that reads like a count", () => {
+    expect(de.common.withKey("Pinnwand", "b")).toBe("Pinnwand · Taste B");
+    expect(de.common.withKey("Schließen", "t", "Esc")).toBe("Schließen · Taste T oder Esc");
+    expect(en.common.withKey("Board", "b")).toBe("Board · key B");
+    expect(en.common.withKey("Close", "t", "Esc")).toBe("Close · key T or Esc");
+  });
+
   it("English ordinals and plurals", () => {
     expect(countText(0)).toBe("free");
     expect(countText(3)).toBe("3 people");

@@ -80,7 +80,7 @@
     <nav class="rail" aria-label={t().sidebar.label}>
       {#each offered as x (x.id)}
         {@const Icon = x.id === "board" ? StickyNote : x.id === "tasks" ? Presentation : Inbox}
-        {@const title = `${x.enabled || !x.why ? x.label : x.why} (${x.key.toUpperCase()})`}
+        {@const title = t().common.withKey(x.enabled || !x.why ? x.label : x.why, x.key)}
         <button
           type="button" class="tab is-{x.id}" aria-pressed={tab === x.id} aria-label={x.label} {title} aria-keyshortcuts={x.key.toUpperCase()}
           disabled={!x.enabled} data-chat-button={x.id === "box" ? "" : undefined} onclick={() => app.showTab(x.id)}
