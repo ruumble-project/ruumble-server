@@ -6,6 +6,8 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-16
+
 ### Added
 
 - **Tube mail:** whoever receives a file now hears when it has arrived. Inside Ruumble Client the notice names the folder it was saved in and has **Open folder** (needs a Ruumble Client that reports its downloads; older ones get the browser's notice); in a browser it says the file is in the browser's downloads. A download that breaks off says so, and that it can be accepted again (#38)
@@ -600,6 +602,7 @@ Plugin 0.1.0 to 0.2.0.
 - Real Mumble avatars and presence (quiet, away, recording).
 - Docker image with the plugin bundle served under `/download`.
 
+[0.43.0]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.43.0
 [0.42.2]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.2
 [0.42.1]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.1
 [0.42.0]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.0
