@@ -156,8 +156,10 @@
   }
   .sidebar:not(.open):not([style*="--corridor-top"]) .rail { --corridor-shift: translateY(-50%); }
   .sidebar.left:not(.open) .rail { right: auto; left: 0; }
+  .sidebar.left:not(.open) .tab { padding: 4px var(--wall) 4px 0; }
   /* there only the icons, spread evenly along the corridor's width; hover brightens one and lifts it a little */
-  .sidebar:not(.open) .tab { padding: 4px 0; border-radius: 0; background: transparent; transition: color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+  /* the outer wall beside it looks part of the toolbar: the icons sit in the middle of both together */
+  .sidebar:not(.open) .tab { padding: 4px 0 4px var(--wall); border-radius: 0; background: transparent; transition: color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
   .sidebar:not(.open) .tab:hover:not(:disabled) { background: transparent; color: var(--color-white); transform: scale(1.18); }
   .sidebar:not(.open) .count { top: -3px; }
 </style>

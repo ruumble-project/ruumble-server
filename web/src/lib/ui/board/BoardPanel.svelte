@@ -4,6 +4,7 @@
   import FilterMenu from "../FilterMenu.svelte";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import X from "@lucide/svelte/icons/x";
+  import BoardNotes from "./BoardNotes.svelte";
   import type { Post } from "@ruumble/protocol";
   import { untrack } from "svelte";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
@@ -152,6 +153,8 @@
   <!-- one slim row: search, filter, view, close. The heading only for screen readers: the room is the user's own -->
   <header>
     <h2 class="sr-only">{t().board.title}</h2>
+    <!-- the board's symbol top left, as the task board and Ruumble in a box show theirs -->
+    <span class="symbol" aria-hidden="true"><BoardNotes /></span>
     {#if board}
       <label class="search">
         <Search size={16} aria-hidden="true" />
@@ -261,6 +264,8 @@
   /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
   .board { --board-bg: var(--color-board); --color-paper: var(--color-card); position: relative; display: flex; flex-direction: column; background: var(--board-bg); min-height: 0; }
   header { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
+  .symbol { flex: none; display: flex; margin-right: 2px; }
+  .symbol :global(svg) { width: 32px; height: auto; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .title { flex: 1; font-weight: 700; }
   .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px solid var(--color-blue-300); border-radius: var(--radius-md); background: var(--color-paper); color: var(--color-link); }

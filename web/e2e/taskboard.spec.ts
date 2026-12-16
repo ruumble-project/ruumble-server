@@ -70,6 +70,26 @@ test.describe("Task board", () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
+  test("the ask field sits at the bottom like the board's: one line, the chips only while writing (#37)", async ({ page }) => {
+    await board(page, "Let's talk").click();
+    const form = panel(page).getByRole("form", { name: "Ask" });
+    const lanes = (await panel(page).locator(".lanes").boundingBox())!;
+    expect((await form.boundingBox())!.y).toBeGreaterThanOrEqual(lanes.y + lanes.height - 1);
+    await expect(form.getByText("quick call")).toBeHidden();
+    const field = form.getByRole("combobox", { name: "What do you need help with?" });
+    await field.click();
+    await expect(form.getByText("quick call")).toBeVisible();
+    await form.getByText("quick call").click(); // a chip does not fold them away under the pointer
+    await expect(form.getByText("quick call")).toBeVisible();
+    await field.fill("Need a hand");
+    await panel(page).locator(".lanes").click();
+    await expect(form.getByText("quick call")).toBeVisible(); // stays while there is text
+    await field.fill("");
+    await form.getByText("quick call").click(); // chosen chip off again
+    await panel(page).locator(".lanes").click();
+    await expect(form.getByText("quick call")).toBeHidden();
+  });
+
   test("ask in the own room with a chip and @, then solve it; the plaque and the mark come and go", async ({ page }) => {
     await board(page, "Let's talk").click();
     const field = panel(page).getByRole("combobox", { name: "What do you need help with?" });
