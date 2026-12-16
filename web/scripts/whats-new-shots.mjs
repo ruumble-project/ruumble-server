@@ -102,6 +102,18 @@ const SHOTS = {
     const first = await board.getByRole("article").first().boundingBox();
     return around([await bar.boundingBox(), first], 12);
   },
+  // the sidebar (#37): closed, its icons at the end of the corridor; open, the tabs on the edge of the page
+  "sidebar-closed": async (page) => {
+    const corridor = page.locator(".floorplan .wrap-corridor");
+    const box = (await corridor.boundingBox());
+    return { x: box.x + box.width - 300, y: box.y - 40, width: 316, height: box.height + 80 };
+  },
+  "sidebar-open": async (page) => {
+    await page.keyboard.press("h");
+    await page.getByRole("heading", { name: "Task board of Let's talk" }).waitFor();
+    const pane = (await page.locator(".sidebar").boundingBox());
+    return { ...around([pane], 8), height: 380 }; // the head and the tabs
+  },
 };
 
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SHOTS);
