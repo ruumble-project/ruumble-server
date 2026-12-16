@@ -179,7 +179,7 @@
 <style>
   /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
   .panel { --color-paper: var(--color-card); position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--color-board); }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
+  header { display: flex; align-items: center; gap: 8px; min-height: var(--pane-head-height); box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
   h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tool { width: 36px; height: 36px; border: 1px solid var(--color-blue-300); border-radius: var(--radius-md); background: var(--color-paper); color: var(--color-ink); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
   .tool:focus-visible { outline: 3px solid var(--color-sky); outline-offset: 2px; }

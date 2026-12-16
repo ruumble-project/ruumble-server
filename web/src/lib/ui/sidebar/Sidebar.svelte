@@ -106,7 +106,8 @@
 <style>
   /* the tabs hang on the side of the open pane like the tabs of a binder's pages: dark as the walls, the tab in view in
      the colour of the pane and part of it */
-  .sidebar { --rail-width: var(--corridor-tabs-width, 26px); display: flex; flex-shrink: 0; min-height: 0; }
+  /* --pane-head-height: one height for the heads of the three pages (the board's row of tools sets it) */
+  .sidebar { --pane-head-height: 53px; --rail-width: var(--corridor-tabs-width, 26px); display: flex; flex-shrink: 0; min-height: 0; }
   .sidebar.left { order: -1; flex-direction: row-reverse; }
   .pane { width: var(--board-width); display: flex; flex-direction: column; min-height: 0; background: var(--color-board); }
   .pane > :global(*) { flex: 1; min-height: 0; }

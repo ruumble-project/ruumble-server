@@ -1,7 +1,7 @@
 <script lang="ts">
   import DoorOpen from "@lucide/svelte/icons/door-open";
   import Eraser from "@lucide/svelte/icons/eraser";
-  import Inbox from "@lucide/svelte/icons/inbox";
+  import BoxGraphic from "./BoxGraphic.svelte";
   import ScrollText from "@lucide/svelte/icons/scroll-text";
   import Tag from "@lucide/svelte/icons/tag";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
@@ -128,7 +128,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <section class="chat tint-{tint}" aria-label={t().box.title} bind:this={panel} onkeydown={onpanelkey}>
     <header class="bar">
-      <Inbox size={18} aria-hidden="true" />
+      <BoxGraphic />
       <h2>{t().box.title}</h2>
     </header>
 
@@ -278,7 +278,8 @@
   @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
   /* the head as on the board and the task board */
-  .bar { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); background: var(--color-board); }
+  /* the head as high as the board's and the task board's, so the pages of the sidebar line up */
+  .bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: var(--pane-head-height); box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); background: var(--color-board); }
   h2 { margin: 0; flex: 1; font-size: 15px; font-weight: 700; }
   .bar-btn {
     width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--color-blue-300); border-radius: var(--radius-md);

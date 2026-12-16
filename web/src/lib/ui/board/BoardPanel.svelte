@@ -263,7 +263,7 @@
   /* its own tint (light: lightly blue), so the board stands out from the floor plan; cards and fields on it in --color-card */
   /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
   .board { --board-bg: var(--color-board); --color-paper: var(--color-card); position: relative; display: flex; flex-direction: column; background: var(--board-bg); min-height: 0; }
-  header { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
+  header { display: flex; align-items: center; gap: 6px; min-height: var(--pane-head-height); box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
   .symbol { flex: none; display: flex; margin-right: 2px; }
   .symbol :global(svg) { width: 32px; height: auto; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
