@@ -1,6 +1,4 @@
 <script lang="ts">
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Pin from "@lucide/svelte/icons/pin";
   import Search from "@lucide/svelte/icons/search";
   import FilterMenu from "../FilterMenu.svelte";
@@ -187,12 +185,6 @@
         </div>
       {/if}
     </div>
-    <button
-      type="button" class="tool" aria-label={t().board.hide} title={t().common.withKey(t().board.hide, SHORTCUT_KEYS.toggleBoard)}
-      aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()} onclick={() => app.closeBoard()}
-    >
-      {#if app.boardFloating && app.boardSide === "left"}<ChevronLeft size={20} />{:else}<ChevronRight size={20} />{/if}
-    </button>
   </header>
   {#if board && narrowed}
     <div class="narrowed" role="status">

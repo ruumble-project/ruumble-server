@@ -6,6 +6,8 @@
   // closes the sidebar again. Only what the own place has is offered: no task board, no Tasks tab. Docked it is a column beside
   // the floor plan, floating it lies over it (the board's view menu); the tabs stay in the wall either way, on the
   // side where the own room stays free (model/float.ts).
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Inbox from "@lucide/svelte/icons/inbox";
   import Presentation from "@lucide/svelte/icons/presentation";
   import StickyNote from "@lucide/svelte/icons/sticky-note";
@@ -78,6 +80,13 @@
       </div>
     {/if}
     <nav class="rail" aria-label={t().sidebar.label}>
+      <!-- one button closes the whole sidebar, above its tabs (the pages have none of their own); the key of the tab in view -->
+      {#if tab}
+        {@const key = tabs.find((x) => x.id === tab)?.key ?? ""}
+        <button type="button" class="close" aria-label={t().sidebar.close} title={t().common.withKey(t().sidebar.close, key)} aria-keyshortcuts={key.toUpperCase()} onclick={() => app.closeSidebar()}>
+          {#if left}<ChevronLeft size={18} strokeWidth={2.4} aria-hidden="true" />{:else}<ChevronRight size={18} strokeWidth={2.4} aria-hidden="true" />{/if}
+        </button>
+      {/if}
       {#each offered as x (x.id)}
         {@const Icon = x.id === "board" ? StickyNote : x.id === "tasks" ? Presentation : Inbox}
         {@const title = t().common.withKey(x.enabled || !x.why ? x.label : x.why, x.key)}
@@ -120,6 +129,12 @@
   .tab:focus-visible { outline: 3px solid var(--color-sky); outline-offset: -3px; }
   .tab:disabled { opacity: 0.4; cursor: not-allowed; }
   .tab[aria-pressed="true"] { background: var(--color-board); color: var(--color-ink); }
+  .close {
+    width: 100%; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; padding: 0;
+    border: 0; background: transparent; color: var(--color-plate-muted); cursor: pointer; transition: color var(--dur) var(--ease-out);
+  }
+  .close:hover { color: var(--color-white); }
+  .close:focus-visible { outline: 3px solid var(--color-sky); outline-offset: -3px; }
   .title { writing-mode: vertical-rl; font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
   .count {
     position: absolute; top: -5px; right: -6px; z-index: 1; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;

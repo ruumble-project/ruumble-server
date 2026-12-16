@@ -124,7 +124,7 @@ test.describe("Ruumble in a box", () => {
       expect.stringContaining("Me: anyone here?"), expect.stringContaining("Ben: Coffee in the kitchen"),
     ]);
     // closed and opened again without anything unread: no line
-    await panel.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Close sidebar" }).click();
     await page.getByRole("button", { name: "Ruumble in a box", exact: true }).click();
     await expect(panel.getByRole("separator", { name: "New" })).toHaveCount(0);
   });
@@ -201,6 +201,16 @@ test.describe("Ruumble in a box", () => {
     await tab.click(); // the tab in view closes the sidebar, its tabs stay
     await expect(box).toHaveCount(0);
     await expect(tab).toHaveAttribute("aria-pressed", "false");
+    // one button above the tabs closes the whole sidebar, whichever page is in view; the pages have none of their own
+    const close = page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "Close sidebar" });
+    await expect(close).toHaveCount(0);
+    for (const key of ["t", "b"]) {
+      await page.keyboard.press(key);
+      await expect(page.locator(".sidebar .pane")).toBeVisible();
+      await expect(page.locator(".sidebar .pane").getByRole("button", { name: /^(Close|Hide board)$/ })).toHaveCount(0);
+      await close.click();
+      await expect(page.locator(".sidebar .pane")).toHaveCount(0);
+    }
   });
 
   test("the chat input sends to the own room", async ({ page }) => {

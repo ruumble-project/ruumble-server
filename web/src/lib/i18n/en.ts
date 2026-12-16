@@ -714,7 +714,6 @@ export const en: Messages = {
     waiting: (n: number) => plural(n, "1 request waiting", `${n} requests waiting`),
     oldest: (ago: string) => `the oldest ${ago}`,
     nothingOpen: "No open request",
-    close: "Close the task board",
     askPlaceholder: "What do you need help with?",
     ask: "Ask",
     asking: "Sending …",
@@ -789,6 +788,7 @@ export const en: Messages = {
   },
   sidebar: {
     label: "Sidebar",
+    close: "Close sidebar",
     short: { board: "Board", tasks: "Tasks", box: "Ruumble in a Box" },
     board: (n) => (n === 0 ? "Board" : n === 1 ? "Board, 1 new post" : `Board, ${n} new posts`),
     tasks: (n) => (n === 0 ? "Task board" : n === 1 ? "Task board, 1 open request" : `Task board, ${n} open requests`),

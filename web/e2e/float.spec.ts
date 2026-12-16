@@ -44,7 +44,7 @@ test("floating sidebar: over the floor plan beside the own room, its tabs in the
   await page.getByRole("button", { name: /^Clara's office/ }).dispatchEvent("dblclick");
   await expect(page.getByRole("button", { name: /^Clara's office – you are here/ })).toBeVisible();
   await expect(sidebar(page)).toHaveClass(/left/);
-  await expect(board(page).getByRole("button", { name: "Hide board" })).toBeVisible();
+  await expect(board(page)).toBeVisible();
   const leftTabs = (await page.getByRole("navigation", { name: "Sidebar" }).boundingBox())!;
   expect(leftTabs.x + leftTabs.width).toBeLessThanOrEqual((await board(page).boundingBox())!.x + 1);
 

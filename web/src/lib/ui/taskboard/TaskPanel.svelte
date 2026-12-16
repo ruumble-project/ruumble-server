@@ -95,7 +95,6 @@
   <header>
     {#if summary}<TaskBoardGraphic look={boardLook(summary, board.view?.equipment.waveMinutes ?? 30, now)} open={summary.open} helping={summary.helping.length} fresh={flagIsNew(summary, now)} width={30} />{/if}
     <h2>{tb.of(room)}</h2>
-    <button type="button" class="tool" aria-label={tb.close} title={tb.close} onclick={() => board.close()}><X size={18} /></button>
   </header>
 
   {#if inRoom}
