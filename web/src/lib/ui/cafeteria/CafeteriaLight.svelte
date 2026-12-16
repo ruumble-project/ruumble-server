@@ -1,7 +1,8 @@
 <script lang="ts">
   // the cafeteria seen from every floor (#30): while someone is in it, a cone of light rises out of its door to the
   // north into the gap below the top bar, and one falls out of its window to the east onto the narrow margin, stronger
-  // the more people are inside. The chalkboard sign stands in the top bar's row, directly left of the tube mail button;
+  // the more people are inside. The chalkboard sign stands in the top bar's row, one button's place left of the tube mail button (where it stood while
+  // Ruumble in a box still had a button there, #37: it stays above the cafeteria's entrance);
   // a click goes to the cafeteria. The door is directly left of the sign (within the free stretch of the north wall,
   // model/cafeteria.ts); the cafeteria in the lobby draws its door there too (door.svelte.ts).
   // Sits in the floor plan's frame (.plan) and measures the floor plan in it.
@@ -32,6 +33,8 @@
   const lobby = $derived(floorId === 0);
 
   const SIGN_WIDTH = 40;
+  /** a top bar button and the gap after it: the place the sign keeps free next to tube mail (#37) */
+  const BUTTON_PLACE = 48;
   const count = $derived(cafeteria.users.length);
   const strength = $derived(glow(count));
   const label = $derived(count ? t().cafeteria.go(names(cafeteria.users.map((u) => u.name))) : t().cafeteria.goEmpty);
@@ -48,10 +51,10 @@
     const unit = r.width / CAFE_VIEW.width;
     const cafeLeft = fp.offsetLeft + r.x;
     const doorWidth = NORTH_DOOR.width * unit;
-    // the sign directly left of the tube mail button, the door directly left of the sign
+    // the sign one button's place left of the tube mail button, the door directly left of the sign
     const planLeft = plan.getBoundingClientRect().left;
     const tube = document.querySelector("[data-tube-button]")?.getBoundingClientRect();
-    const wanted = tube ? tube.left - planLeft - SIGN_WIDTH - 6 : null;
+    const wanted = tube ? tube.left - planLeft - BUTTON_PLACE - SIGN_WIDTH - 6 : null;
     const doorX = doorAt(wanted === null ? NORTH_DOOR.x : CAFE_VIEW.x + (wanted - 6 - doorWidth - cafeLeft) / unit);
     doorState.x = doorX;
     const door = cafeLeft + (doorX - CAFE_VIEW.x) * unit;
