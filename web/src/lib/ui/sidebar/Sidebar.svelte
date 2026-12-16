@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The sidebar (#37): the board, the task board and Ruumble in a box share one place beside the floor plan. A row of tabs
-  // stands in the building's outer wall, always visible: narrow file tabs with an icon and a short title written down
-  // the tab, and what waits on each (new posts, open requests, unread messages); a click shows that tab, a second click
-  // (or its key, named in the tooltip) closes the sidebar. Docked it is a column beside
+  // The sidebar (#37): the board, the task board and Ruumble in a box share one place beside the floor plan. Closed, the
+  // outer wall stays a wall: only a small toolbar sits on its outside at the corridor, with the icons of the tabs (their
+  // names in the tooltip) and what waits on each (new posts, open requests, unread messages). Open, the tabs line the
+  // whole wall as narrow file tabs with an icon and a short title written down the tab; the tab in view, or its key,
+  // closes the sidebar again. Only what the own place has is offered: no task board, no Tasks tab. Docked it is a column beside
   // the floor plan, floating it lies over it (the board's view menu); the tabs stay in the wall either way, on the
   // side where the own room stays free (model/float.ts).
   import Inbox from "@lucide/svelte/icons/inbox";
@@ -43,18 +44,41 @@
     { id: "box", label: boxLabel, short: t().sidebar.short.box, key: SHORTCUT_KEYS.chat, count: tab === "box" ? 0 : unread, enabled: !!app.me || app.desk.available },
   ]);
   // not in the cafeteria, a quiet room (state.inCafeteria)
-  const shown = $derived(!app.inCafeteria && tabs.some((x) => x.enabled));
+  // only what the own place has (a room without a task board has no Tasks tab); the tab in view always
+  const offered = $derived(tabs.filter((x) => x.enabled || x.id === tab));
+  const shown = $derived(!app.inCafeteria && offered.length > 0);
+
+  // closed: the toolbar at the height of the corridor of the floor on screen (else in the middle of the wall)
+  let host = $state<HTMLElement | null>(null);
+  let corridor = $state<{ top: number; height: number } | null>(null);
+  $effect(() => {
+    void app.floor;
+    const plan = host?.closest(".plan");
+    if (!plan || tab !== null) return;
+    const measure = (): void => {
+      const c = plan.querySelector(".floorplan .wrap-corridor");
+      if (!c) return void (corridor = null);
+      const p = plan.getBoundingClientRect();
+      const r = c.getBoundingClientRect();
+      corridor = { top: r.top - p.top, height: r.height };
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(plan);
+    return () => observer.disconnect();
+  });
 </script>
 
 {#if shown}
-  <div class="sidebar" class:open={tab !== null} class:floating={app.boardFloating} class:left>
+  <div class="sidebar" class:open={tab !== null} class:floating={app.boardFloating} class:left bind:this={host}
+    style:--corridor-top={corridor ? `${corridor.top}px` : undefined} style:--corridor-height={corridor ? `${corridor.height}px` : undefined}>
     {#if tab}
       <div class="pane">
         {#if tab === "tasks"}<TaskPanel {app} />{:else if tab === "board"}<BoardPanel {app} />{:else}<ChatPanel {app} />{/if}
       </div>
     {/if}
     <nav class="rail" aria-label={t().sidebar.label}>
-      {#each tabs as x (x.id)}
+      {#each offered as x (x.id)}
         {@const Icon = x.id === "board" ? StickyNote : x.id === "tasks" ? Presentation : Inbox}
         {@const title = `${x.enabled || !x.why ? x.label : x.why} (${x.key.toUpperCase()})`}
         <button
@@ -62,7 +86,7 @@
           disabled={!x.enabled} data-chat-button={x.id === "box" ? "" : undefined} onclick={() => app.showTab(x.id)}
         >
           <Icon size={15} strokeWidth={2.4} aria-hidden="true" />
-          <span class="title" aria-hidden="true">{x.short}</span>
+          {#if tab !== null}<span class="title" aria-hidden="true">{x.short}</span>{/if}
           {#if x.count}<span class="count" aria-hidden="true">{x.count > 99 ? "99+" : x.count}</span>{/if}
         </button>
       {/each}
@@ -103,6 +127,19 @@
     background: var(--color-paper); color: var(--color-ink); box-shadow: 0 0 0 1.5px var(--color-wall);
   }
   .left .count { right: auto; left: -6px; }
+
+  /* closed: out of the flow, so the outer wall keeps its width; a small toolbar on its outside along the corridor,
+     as dark as the wall and with the same tabs, icons only */
+  .sidebar:not(.open) { position: absolute; top: 0; bottom: 0; right: 0; width: 0; }
+  .sidebar.left:not(.open) { right: auto; left: 0; }
+  .sidebar:not(.open) .rail {
+    position: absolute; left: 0; top: var(--corridor-top, 50%); min-height: var(--corridor-height, auto);
+    transform: var(--corridor-shift, none); width: 30px; box-sizing: border-box; justify-content: center; gap: 4px;
+    padding: 4px 4px 4px 0; border-radius: 0 8px 8px 0; background: var(--color-wall); box-shadow: var(--plan-frame, none);
+  }
+  .sidebar:not(.open):not([style*="--corridor-top"]) .rail { --corridor-shift: translateY(-50%); }
+  .sidebar.left:not(.open) .rail { left: auto; right: 0; padding: 4px 0 4px 4px; border-radius: 8px 0 0 8px; }
+  .sidebar:not(.open) .tab { padding: 6px 0; }
   /* the colours they have in the rooms: the yellow note of the board, the orange flag of the task board */
   .is-board .count { background: var(--color-accent); color: #003869; }
   .is-tasks .count { background: var(--color-signal); color: var(--color-signal-on); }

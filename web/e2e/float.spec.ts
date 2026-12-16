@@ -68,3 +68,28 @@ test("own room in the middle: the floating sidebar stays on the right, whichever
     }
   }
 });
+
+test("closed, the sidebar is a small toolbar outside the wall at the corridor, with only what the own room has (#37)", async ({ page }) => {
+  await page.goto("/?fixture=sample&talking=0");
+  const plan = (await page.locator(".plan").boundingBox())!;
+  const floor = (await page.locator(".floorplan").boundingBox())!;
+  const corridor = (await page.locator(".floorplan .wrap-corridor").boundingBox())!;
+  const rail = page.getByRole("navigation", { name: "Sidebar" });
+  const box = (await rail.boundingBox())!;
+  expect(plan.x + plan.width - (floor.x + floor.width)).toBeLessThan(8); // the outer wall stays a wall
+  expect(box.x).toBeGreaterThanOrEqual(plan.x + plan.width - 1); // outside it
+  expect(Math.abs(box.y - corridor.y)).toBeLessThan(2);
+  expect(box.height).toBeLessThan(corridor.height + 2);
+  await expect(rail.locator(".title")).toHaveCount(0); // icons only, the names in the tooltip
+  await expect(rail.getByRole("button", { name: "Task board" })).toHaveAttribute("title", "Task board (H)");
+  // open: the tabs line the whole wall, with their titles
+  await page.keyboard.press("b");
+  await expect(rail.locator(".title")).toHaveCount(3);
+  expect((await rail.boundingBox())!.height).toBeGreaterThan(corridor.height * 2);
+  await page.keyboard.press("b");
+  // a room without a task board: no Tasks tab
+  await page.goto("/?fixture=edge-cases&talking=0");
+  const tabs = await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+  expect(tabs.length).toBeGreaterThan(0);
+  expect(tabs.some((l) => l?.startsWith("Task board"))).toBe(false);
+});
