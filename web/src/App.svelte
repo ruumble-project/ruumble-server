@@ -38,6 +38,9 @@
   const building = $derived(app.building);
   const floor = $derived(app.floor);
   // few rooms: the open sidebar gets more width (not when it floats over the floor plan)
+  // the closed sidebar: its tabs at the corridor's end, on the side the sidebar floats on (right when docked)
+  const tabsInCorridor = $derived(app.sidebarTab !== null || app.inCafeteria || app.readonly && !app.desk.available ? null
+    : app.boardFloating && app.boardSide === "left" ? "left" : "right");
   const fewRooms = $derived(app.sidebarTab !== null && !app.boardFloating && !!floor && floor.rooms.length > 0 && floor.rooms.length <= FEW_ROOMS);
 
   // listening in (#19): whatever breaks the rules (another floor, the own room, a closed room) ends at once, also
@@ -66,9 +69,10 @@
     };
     const measure = () => {
       const room = el.querySelector<HTMLElement>(".floorplan .mine");
-      // the pane lies over the floor plan beside the tabs and keeps a wall's width of distance to the room
+      // pane and tabs lie over the floor plan together and keep a wall's width of distance to the room
       const floorplan = el.querySelector<HTMLElement>(".floorplan") ?? el;
-      const width = paneWidth() + parseFloat(getComputedStyle(el).paddingLeft);
+      const style = getComputedStyle(el);
+      const width = paneWidth() + (parseFloat(style.getPropertyValue("--corridor-tabs-width")) || 0) + parseFloat(style.paddingLeft);
       app.boardSide = floatSide(room?.getBoundingClientRect() ?? null, floorplan.getBoundingClientRect(), width);
     };
     measure();
@@ -160,7 +164,9 @@
     <!-- top bar instead of an elevator column: the floor plan gets the full width -->
     <TopBar {app} {building} {floor} />
 
-    <div class="plan" class:few={fewRooms} bind:this={plan}>
+    <!-- the closed sidebar's tabs sit at one end of the corridor: what is in the corridor keeps its distance from them -->
+    <div class="plan" class:few={fewRooms} bind:this={plan} style:--corridor-tabs-right={tabsInCorridor === "right" ? "var(--corridor-tabs-width)" : undefined}
+      style:--corridor-tabs-left={tabsInCorridor === "left" ? "var(--corridor-tabs-width)" : undefined}>
       {#if floor}
         <!-- also when vacant: if the user is on a locked floor, its notice appears there -->
         <FloorPlan
@@ -251,6 +257,7 @@
   /* floor plan: walls = 4 px dark blue as gap */
   .app { --plan-min-height: calc(var(--room-min-top) + var(--corridor-height) + var(--room-min-bottom) + 4 * var(--wall)); }
   .plan {
+    --corridor-tabs-width: 26px;
     position: relative; flex: 1 1 auto; min-height: var(--plan-min-height); padding: var(--wall); background: var(--color-wall);
     display: flex; gap: var(--wall); box-shadow: var(--plan-frame, none);
   }

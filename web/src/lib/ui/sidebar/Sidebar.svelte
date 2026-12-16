@@ -95,31 +95,30 @@
 {/if}
 
 <style>
-  /* the row of tabs is part of the outer wall: as dark as the walls, the tab in view in the colour of the open pane */
-  .sidebar { --rail-width: 26px; display: flex; gap: var(--wall); flex-shrink: 0; min-height: 0; }
+  /* the tabs hang on the side of the open pane like the tabs of a binder's pages: dark as the walls, the tab in view in
+     the colour of the pane and part of it */
+  .sidebar { --rail-width: var(--corridor-tabs-width, 26px); display: flex; flex-shrink: 0; min-height: 0; }
   .sidebar.left { order: -1; flex-direction: row-reverse; }
   .pane { width: var(--board-width); display: flex; flex-direction: column; min-height: 0; background: var(--color-board); }
   .pane > :global(*) { flex: 1; min-height: 0; }
-  /* floating: the pane lies over the floor plan, next to the tabs, framed by a wall like a room */
-  .floating .pane {
-    position: absolute; z-index: 4; top: var(--wall); bottom: var(--wall); right: calc(var(--rail-width) + 2 * var(--wall));
-    box-shadow: 0 0 0 var(--wall) var(--color-wall), 0 12px 32px rgb(0 20 45 / 0.35);
+  /* floating: pane and tabs lie over the floor plan together, framed by a wall like a room; the rooms keep their width */
+  .sidebar.floating.open {
+    position: absolute; z-index: 4; top: var(--wall); bottom: var(--wall); right: var(--wall);
+    box-shadow: 0 0 0 var(--wall) var(--color-wall), 0 12px 32px rgb(0 20 45 / 0.35); background: var(--color-wall);
   }
-  .floating.left .pane { right: auto; left: calc(var(--rail-width) + 2 * var(--wall)); }
+  .sidebar.floating.open.left { right: auto; left: var(--wall); }
 
-  /* file tabs on the wall: rounded on the outside, the one in view reaches over the wall into the pane beside it */
-  .rail { width: var(--rail-width); flex: none; display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
+  .rail { width: var(--rail-width); flex: none; display: flex; flex-direction: column; gap: 2px; }
   .tab {
-    position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 0 10px;
-    border: 0; border-radius: 0 6px 6px 0; background: rgb(255 255 255 / 0.1); color: var(--color-plate-muted); font: inherit; cursor: pointer;
+    position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 0 12px;
+    border: 0; border-radius: 0 6px 6px 0; background: rgb(255 255 255 / 0.12); color: var(--color-plate-muted); font: inherit; cursor: pointer;
     transition: background var(--dur) var(--ease-out);
   }
   .left .tab { border-radius: 6px 0 0 6px; }
-  .tab:hover:not(:disabled) { background: rgb(255 255 255 / 0.2); color: var(--color-white); }
+  .tab:hover:not(:disabled) { background: rgb(255 255 255 / 0.22); color: var(--color-white); }
   .tab:focus-visible { outline: 3px solid var(--color-sky); outline-offset: -3px; }
   .tab:disabled { opacity: 0.4; cursor: not-allowed; }
-  .tab[aria-pressed="true"] { width: calc(100% + var(--wall)); margin-left: calc(-1 * var(--wall)); padding-left: var(--wall); background: var(--color-board); color: var(--color-ink); }
-  .left .tab[aria-pressed="true"] { margin-left: 0; padding-left: 0; padding-right: var(--wall); }
+  .tab[aria-pressed="true"] { background: var(--color-board); color: var(--color-ink); }
   .title { writing-mode: vertical-rl; font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
   .count {
     position: absolute; top: -5px; right: -6px; z-index: 1; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
@@ -127,20 +126,20 @@
     background: var(--color-paper); color: var(--color-ink); box-shadow: 0 0 0 1.5px var(--color-wall);
   }
   .left .count { right: auto; left: -6px; }
-
-  /* closed: out of the flow, so the outer wall keeps its width; a small toolbar on its outside along the corridor,
-     as dark as the wall and with the same tabs, icons only */
-  .sidebar:not(.open) { position: absolute; top: 0; bottom: 0; right: 0; width: 0; }
-  .sidebar.left:not(.open) { right: auto; left: 0; }
-  .sidebar:not(.open) .rail {
-    position: absolute; left: 0; top: var(--corridor-top, 50%); min-height: var(--corridor-height, auto);
-    transform: var(--corridor-shift, none); width: 30px; box-sizing: border-box; justify-content: center; gap: 4px;
-    padding: 4px 4px 4px 0; border-radius: 0 8px 8px 0; background: var(--color-wall); box-shadow: var(--plan-frame, none);
-  }
-  .sidebar:not(.open):not([style*="--corridor-top"]) .rail { --corridor-shift: translateY(-50%); }
-  .sidebar.left:not(.open) .rail { left: auto; right: 0; padding: 4px 0 4px 4px; border-radius: 8px 0 0 8px; }
-  .sidebar:not(.open) .tab { padding: 6px 0; }
   /* the colours they have in the rooms: the yellow note of the board, the orange flag of the task board */
   .is-board .count { background: var(--color-accent); color: #003869; }
   .is-tasks .count { background: var(--color-signal); color: var(--color-signal-on); }
+
+  /* closed: out of the flow, so the rooms keep their width; inside the building at the end of the corridor, as wide as
+     the open row of tabs and as high as the corridor between the rooms' walls, icons only, the tabs on the corridor */
+  .sidebar:not(.open) { position: absolute; top: 0; bottom: 0; right: var(--wall); width: 0; }
+  .sidebar.left:not(.open) { right: auto; left: var(--wall); }
+  .sidebar:not(.open) .rail {
+    position: absolute; right: 0; top: var(--corridor-top, 50%); height: var(--corridor-height, auto); transform: var(--corridor-shift, none);
+    justify-content: center; background: var(--color-wall);
+  }
+  .sidebar:not(.open):not([style*="--corridor-top"]) .rail { --corridor-shift: translateY(-50%); }
+  .sidebar.left:not(.open) .rail { right: auto; left: 0; }
+  .sidebar:not(.open) .tab { padding: 6px 0; border-radius: 0; }
+  .sidebar:not(.open) .count { top: -3px; }
 </style>

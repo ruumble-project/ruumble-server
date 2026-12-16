@@ -140,6 +140,18 @@ test.describe("Task board", () => {
     await expect(page.getByRole("dialog", { name: "Building overview" })).toBeVisible();
   });
 
+  test("moving with the task board open: it follows to the new room, and closes where the room has none (#37)", async ({ page }) => {
+    const join = (channel: number) => page.evaluate((channel) => (window as unknown as { ruumbleMock: { command(b: unknown): Promise<string> } }).ruumbleMock.command({ cmd: "join", channel }), channel);
+    await page.keyboard.press("h");
+    await expect(panel(page).getByRole("heading", { name: "Task board of Let's talk" })).toBeVisible();
+    await join(5);
+    await expect(page.getByRole("button", { name: /^You are here: Retrospective/ })).toBeVisible();
+    await expect(panel(page).getByRole("heading", { name: "Task board of Retrospective" })).toBeVisible();
+    await join(4);
+    await expect(page.getByRole("button", { name: /^You are here: Let's play/ })).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+  });
+
   test("H in a place without a task board says so", async ({ page }) => {
     await page.evaluate(() => (window as unknown as { ruumbleMock: { command(b: unknown): Promise<string> } }).ruumbleMock.command({ cmd: "join", channel: 4 }));
     await expect(page.getByRole("button", { name: /^You are here: Let's play/ })).toBeVisible();

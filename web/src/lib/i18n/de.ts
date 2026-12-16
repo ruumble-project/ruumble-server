@@ -849,7 +849,7 @@ export const de = {
   /** the sidebar (#37): board, task board and Ruumble in a box behind one row of tabs at the building's outer wall */
   sidebar: {
     label: "Seitenleiste",
-    short: { board: "Pinnwand", tasks: "Aufgaben", box: "Box" },
+    short: { board: "Pinnwand", tasks: "Aufgaben", box: "Ruumble in a Box" },
     board: (n: number) => (n === 0 ? "Pinnwand" : n === 1 ? "Pinnwand, 1 neuer Beitrag" : `Pinnwand, ${n} neue Beiträge`),
     tasks: (n: number) => (n === 0 ? "Aufgabentafel" : n === 1 ? "Aufgabentafel, 1 offene Bitte" : `Aufgabentafel, ${n} offene Bitten`),
   },

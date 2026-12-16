@@ -1005,6 +1005,7 @@ export class RuumbleState {
   private onSnapshot(s: Snapshot): void {
     for (const name of entrants(this.snapshot, s)) this.notices.notify("entered", name);
     this.returnChannel = returnChannelOf(this.snapshot, s, this.returnChannel);
+    const before = this.snapshot?.users.find((u) => u.session === this.snapshot?.self?.session)?.channel ?? null;
     this.snapshot = s;
     this.taskboard.observe(s);
     this.chat.identify(s.users.find((u) => u.session === s.self?.session)?.person ?? null);
@@ -1012,6 +1013,12 @@ export class RuumbleState {
     // room changed: the sidebar always shows the board of the current room; closed, the toggle counts its unseen posts
     const channel = s.users.find((u) => u.session === s.self?.session)?.channel ?? null;
     if (channel !== this.boardChannel) void this.loadBoard();
+    // moved with a task board open: it follows to the new room (#37), or closes where the room has none
+    if (before !== null && channel !== before && this.taskboard.channelId !== null && this.taskboard.channelId !== channel) {
+      const own = this.ownTaskBoard;
+      if (own !== null && !this.inCafeteria) void this.taskboard.open(own);
+      else this.taskboard.close();
+    }
     // The talking state is reported by the own client (only for what is audible, ADR-0005), which also ends it
     // with “passive”. Do not filter by the snapshot: the client hears new users earlier than polling shows them.
     // Only those who left the server are removed, and everything when self-deafened.

@@ -115,7 +115,7 @@
   }
 </script>
 
-<div class="floorplan" class:wide={width > 1} bind:this={plan} style:--corridor-end={`${corridorEnd}px`} {@attach wheel} {@attach trackEnd}>
+<div class="floorplan" class:wide={width > 1} bind:this={plan} style:--corridor-end={`calc(${corridorEnd}px + var(--corridor-tabs-right, 0px))`} {@attach wheel} {@attach trackEnd}>
   {#if floor.lobby}
     <!-- the lobby (#30): the root channel, its people in the cafeteria -->
     <Lobby {floor} {talking} {readonly} pending={pendingChannel === floor.channelId} {onjoin} {onself} />

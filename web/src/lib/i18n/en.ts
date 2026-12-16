@@ -789,7 +789,7 @@ export const en: Messages = {
   },
   sidebar: {
     label: "Sidebar",
-    short: { board: "Board", tasks: "Tasks", box: "Box" },
+    short: { board: "Board", tasks: "Tasks", box: "Ruumble in a Box" },
     board: (n) => (n === 0 ? "Board" : n === 1 ? "Board, 1 new post" : `Board, ${n} new posts`),
     tasks: (n) => (n === 0 ? "Task board" : n === 1 ? "Task board, 1 open request" : `Task board, ${n} open requests`),
   },
