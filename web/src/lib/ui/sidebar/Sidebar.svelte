@@ -115,7 +115,8 @@
     transition: background var(--dur) var(--ease-out);
   }
   .left .tab { border-radius: 6px 0 0 6px; }
-  .tab:hover:not(:disabled) { background: rgb(255 255 255 / 0.22); color: var(--color-white); }
+  /* hover lightens a tab that is not in view; the one in view stays as it is */
+  .tab:hover:not(:disabled):not([aria-pressed="true"]) { background: rgb(255 255 255 / 0.22); color: var(--color-white); }
   .tab:focus-visible { outline: 3px solid var(--color-sky); outline-offset: -3px; }
   .tab:disabled { opacity: 0.4; cursor: not-allowed; }
   .tab[aria-pressed="true"] { background: var(--color-board); color: var(--color-ink); }
@@ -136,10 +137,12 @@
   .sidebar.left:not(.open) { right: auto; left: var(--wall); }
   .sidebar:not(.open) .rail {
     position: absolute; right: 0; top: var(--corridor-top, 50%); height: var(--corridor-height, auto); transform: var(--corridor-shift, none);
-    justify-content: center; background: var(--color-wall);
+    justify-content: space-evenly; gap: 0; background: var(--color-wall);
   }
   .sidebar:not(.open):not([style*="--corridor-top"]) .rail { --corridor-shift: translateY(-50%); }
   .sidebar.left:not(.open) .rail { right: auto; left: 0; }
-  .sidebar:not(.open) .tab { padding: 6px 0; border-radius: 0; }
+  /* there only the icons, spread evenly along the corridor's width; hover brightens one and lifts it a little */
+  .sidebar:not(.open) .tab { padding: 4px 0; border-radius: 0; background: transparent; transition: color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+  .sidebar:not(.open) .tab:hover:not(:disabled) { background: transparent; color: var(--color-white); transform: scale(1.18); }
   .sidebar:not(.open) .count { top: -3px; }
 </style>
