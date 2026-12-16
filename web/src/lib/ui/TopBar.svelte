@@ -315,7 +315,7 @@
                 <button type="button" class="tile" disabled={!here.space.canTend} title={here.space.canTend ? undefined : t().roomMenu.noPermission} onclick={() => { open = null; void app.openCare({ kind: here.kind, channelId: here.space.channelId }); }}>
                   <span class="tile-icon"><Plant size={18} /></span><span>{here.kind === "room" ? t().roomMenu.roomCare : t().roomMenu.floorCare}</span>
                 </button>
-                <button type="button" class="tile" aria-pressed={app.boardOpen} aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()}
+                <button type="button" class="tile" aria-pressed={app.boardOpen} disabled={app.inCafeteria} aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()}
                   title={`${t().roomMenu.board} (${SHORTCUT_KEYS.toggleBoard.toUpperCase()})`} onclick={() => { open = null; app.toggleBoard(); }}>
                   <span class="tile-icon"><BoardNotes /></span><span class="tile-label">{t().roomMenu.board}<kbd class="tile-key">{SHORTCUT_KEYS.toggleBoard.toUpperCase()}</kbd></span>
                 </button>

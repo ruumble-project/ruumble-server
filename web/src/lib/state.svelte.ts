@@ -193,6 +193,12 @@ export class RuumbleState {
   /** largest attachment the service takes (building maintenance), known once a board was loaded */
   maxFileBytes = $derived(this.board?.maxFileBytes ?? BOARD_LIMITS.fileBytes);
 
+  /**
+   * The cafeteria is a quiet room: while it is on screen or one sits in it, there is no sidebar (board, task board,
+   * Ruumble in a box), no quiet word and no message popping up; what arrives waits as unread for later.
+   */
+  inCafeteria = $derived(this.floor?.lobby === true || this.building?.lobby.isSelf === true);
+
   /** Without an own user everything is read-only. */
   readonly = $derived(!this.snapshot?.self);
 
@@ -224,6 +230,7 @@ export class RuumbleState {
         this.boardOpen = false;
         this.taskboard.close();
       },
+      quiet: () => this.inCafeteria,
     });
     this.desk.onListenRefused = (channel, reason) => {
       const name = this.snapshot?.channels.find((c) => c.id === channel)?.name ?? "";
@@ -404,6 +411,7 @@ export class RuumbleState {
   // ---------------------------------------------------------------- Board
 
   toggleBoard(): void {
+    if (!this.boardOpen && this.inCafeteria) return;
     this.boardOpen = !this.boardOpen;
     if (this.boardOpen) {
       this.taskboard.close(); // one tab of the sidebar at a time
@@ -420,9 +428,17 @@ export class RuumbleState {
     this.boardOpen = false;
   }
 
+  /** into the cafeteria: whatever the sidebar shows closes (it is a quiet room), and stays closed on the way out */
+  closeSidebar(): void {
+    this.boardOpen = false;
+    this.taskboard.close();
+    this.chat.closePanel();
+  }
+
   /** the sidebar of a task board (#29), in place of the board; a second click closes it */
   toggleTaskBoard(channelId: number): void {
     if (this.taskboard.channelId === channelId) return this.taskboard.close();
+    if (this.inCafeteria) return;
     this.boardOpen = false; // one tab of the sidebar at a time
     this.chat.closePanel();
     void this.taskboard.open(channelId);
@@ -430,6 +446,7 @@ export class RuumbleState {
 
   /** the tab of the sidebar in view (board, task board, Ruumble in a box); null while it is closed */
   get sidebarTab(): SidebarTab | null {
+    if (this.inCafeteria) return null;
     if (this.taskboard.channelId !== null && !this.readonly) return "tasks";
     if (this.boardOpen && !this.readonly) return "board";
     if (this.chat.panel === "open" && (this.me || this.desk.available)) return "box";
@@ -454,6 +471,7 @@ export class RuumbleState {
 
   /** the H key: the own room's task board in the sidebar, or a short note when the place has none */
   toggleOwnTaskBoard(): void {
+    if (this.inCafeteria) return;
     const ch = this.ownTaskBoard;
     if (ch === null) return this.setNotice({ text: t().taskboard.noneHere });
     this.toggleTaskBoard(ch);

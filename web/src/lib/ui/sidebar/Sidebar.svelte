@@ -42,7 +42,8 @@
     { id: "tasks", label: tasksLabel, short: t().sidebar.short.tasks, key: SHORTCUT_KEYS.taskboard, count: openRequests, enabled: !app.readonly && (own !== null || tab === "tasks"), why: t().taskboard.noneHere },
     { id: "box", label: boxLabel, short: t().sidebar.short.box, key: SHORTCUT_KEYS.chat, count: tab === "box" ? 0 : unread, enabled: !!app.me || app.desk.available },
   ]);
-  const shown = $derived(tabs.some((x) => x.enabled));
+  // not in the cafeteria, a quiet room (state.inCafeteria)
+  const shown = $derived(!app.inCafeteria && tabs.some((x) => x.enabled));
 </script>
 
 {#if shown}

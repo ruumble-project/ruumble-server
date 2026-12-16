@@ -12,7 +12,7 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ### Changed
 
-- **One sidebar:** the board, the task board and Ruumble in a box share one place beside the floor plan. Narrow tabs in the building's outer wall ("Board", "Tasks", "Box") are always there, count what waits on each and open it; B, H and T open their tab, and the same key closes the sidebar again. "Integrated" or "Floating" now applies to the whole sidebar. Ruumble in a box no longer floats on its own and has the full height; its button in the top bar is gone (#37)
+- **One sidebar:** the board, the task board and Ruumble in a box share one place beside the floor plan. Narrow tabs in the building's outer wall ("Board", "Tasks", "Box") are always there, count what waits on each and open it; B, H and T open their tab, and the same key closes the sidebar again. "Integrated" or "Floating" now applies to the whole sidebar. Ruumble in a box no longer floats on its own and has the full height; its button in the top bar is gone. The cafeteria is a quiet room: while it is on screen or one sits in it, there is no sidebar, B, H and T do nothing, no quiet word can be started and no message pops up; messages wait as unread, and what was open stays closed on the way out (#37)
 
 ## [0.42.2] - 2026-11-24
 

@@ -35,6 +35,8 @@ export interface ChatHost {
   room?(): boolean;
   /** the window opens: it shares the sidebar with the board and the task board, which close */
   opened?(): void;
+  /** the cafeteria, a quiet room: the window does not open and no message pops up; messages wait as unread */
+  quiet?(): boolean;
 }
 
 /** plain text for a message that did not go out */
@@ -148,6 +150,7 @@ export class ChatState {
 
   /** open the conversation with a person (person card, directory, notice) */
   open(person: string, name: string): void {
+    if (this.host.quiet?.()) return;
     this.update(openConversation(this.book, person, name, Date.now()));
     this.active = person;
     this.openPanel();
@@ -188,6 +191,7 @@ export class ChatState {
 
   /** P: open the window (on the last tab) or close it */
   toggle(): void {
+    if (this.panel !== "open" && this.host.quiet?.()) return;
     if (this.panel === "open") this.panel = "closed";
     else this.reopen();
   }
@@ -279,6 +283,7 @@ export class ChatState {
   }
 
   private showToast(toast: ChatToast): void {
+    if (this.host.quiet?.()) return;
     this.toast = toast;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toast = null), TOAST_MS);

@@ -29,3 +29,20 @@ test.describe("Lobby", () => {
     await expect(page.getByRole("img", { name: /^Clock/ })).toHaveCount(0);
   });
 });
+
+test("the cafeteria is a quiet room: no sidebar and no keys for it, and what was open stays closed (#37)", async ({ page }) => {
+  await page.goto("/?fixture=sample&talking=0");
+  const sidebar = page.getByRole("navigation", { name: "Sidebar" });
+  await expect(sidebar).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(page.locator(".sidebar .pane")).toBeVisible();
+  await gotoFloor(page, "Lobby: Cafeteria");
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.locator(".sidebar")).toHaveCount(0);
+  for (const key of ["b", "h", "t"]) await page.keyboard.press(key);
+  await expect(page.locator(".sidebar")).toHaveCount(0);
+  // back upstairs: the tabs are there again, the box did not come back by itself
+  await gotoFloor(page, /^1st floor: Development/);
+  await expect(sidebar).toBeVisible();
+  await expect(page.locator(".sidebar .pane")).toHaveCount(0);
+});

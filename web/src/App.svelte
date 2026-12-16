@@ -98,6 +98,10 @@
 
   // a nudge plays a sound (ADR-0020); browsers allow that only after the page was used once
   $effect(() => unlockAudioOnFirstUse());
+  // the cafeteria is a quiet room (#37): the sidebar closes on the way in
+  $effect(() => {
+    if (app.inCafeteria) untrack(() => app.closeSidebar());
+  });
 
   // keyboard shortcuts (lib/shortcuts.ts): only in the building view; the board needs an own user
   function onkeydown(e: KeyboardEvent): void {
@@ -171,7 +175,7 @@
           ontend={(target) => app.openCare(target)}
           onfurnish={app.desk.available && app.desk.canEditChannels ? (id) => (app.editChannelId = id) : undefined}
           onnudge={(user) => void app.nudge(user)}
-          onchat={(user) => { if (user.person) app.chat.open(user.person, user.name); }}
+          onchat={app.inCafeteria ? undefined : (user) => { if (user.person) app.chat.open(user.person, user.name); }}
           onparcel={(user) => { if (user.person) app.tube.compose(null, [user.person]); }}
           ondropfile={(file, people) => app.tube.compose(file, people)}
           onself={() => void app.openStatus()}

@@ -24,3 +24,5 @@ When you accept a file by tube mail, Ruumble now tells you once it has arrived. 
 The board, the task board and Ruumble in a box now share one place beside the floor plan. Three slim tabs sit in the building's outer wall: **Board**, **Tasks** and **Box**. They are always there and show what is waiting: new posts, open requests in your room, unread messages. Click a tab to open it, click it again to close the sidebar. B, H and T still work the same way.
 
 Ruumble in a box now uses the full height and no longer floats over your rooms, and its button in the top bar is gone. "Floating" in the board's View menu now applies to the whole sidebar.
+
+The cafeteria is a quiet room, so it has no sidebar. While you are there, no message pops up; anything that arrives waits for you as unread.
