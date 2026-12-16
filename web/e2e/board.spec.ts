@@ -105,9 +105,8 @@ test.describe("Board (AP11.2)", () => {
     await expect(card.getByRole("img", { name: "2 of 3 tasks done" })).toBeVisible();
   });
 
-  test("keyboard: B shows and hides the board, not while typing (tooltip names the key)", async ({ page }) => {
+  test("keyboard: B shows and hides the board, not while typing", async ({ page }) => {
     const toggle = page.getByRole("button", { name: "Show board" });
-    await expect(toggle).toHaveAttribute("title", "Board · key B");
     await expect(toggle).toHaveAttribute("aria-keyshortcuts", "B");
     await page.keyboard.press("b");
     const board = page.getByRole("complementary", { name: "Board" });

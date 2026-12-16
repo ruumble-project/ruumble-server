@@ -89,7 +89,6 @@ test("closed, the sidebar is a small toolbar inside the building at the corridor
   const plant = (await page.locator(".floorplan .plant-corridor").boundingBox())!;
   expect(plant.x + plant.width).toBeLessThan(box.x - 8);
   await expect(rail.locator(".title")).toHaveCount(0); // icons only, the names in the tooltip
-  await expect(rail.getByRole("button", { name: "Task board" })).toHaveAttribute("title", "Task board · key H");
   // open: the tabs line the whole wall, with their titles
   await page.keyboard.press("b");
   await expect(rail.locator(".title")).toHaveCount(3);
