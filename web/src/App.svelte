@@ -220,6 +220,10 @@
   {:else if app.notice}
     <div class="toast" role="alert">
       {app.notice.text}
+      {#if app.notice.action}
+        {@const action = app.notice.action}
+        <button type="button" class="act" onclick={() => { action.run(); app.dismissNotice(); }}>{action.label}</button>
+      {/if}
       <button type="button" aria-label={t().screens.dismissNotice} onclick={() => app.dismissNotice()}>×</button>
     </div>
   {/if}
@@ -264,4 +268,11 @@
     padding: 12px 16px; border-radius: var(--radius-md); background: var(--color-ink); color: var(--color-paper); font-size: 15px;
   }
   .toast button { border: 0; background: transparent; color: var(--color-paper); font-size: 20px; cursor: pointer; min-width: 44px; min-height: 44px; }
+  /* one action beside the text (#38: "Open folder"): an outlined button on the dark notice */
+  .toast .act {
+    flex: none; padding: 0 14px; border: 1px solid var(--color-plate-muted); border-radius: var(--radius-md); font: inherit; font-size: 14px; font-weight: 700;
+    white-space: nowrap;
+  }
+  .toast .act:hover { background: rgb(255 255 255 / 0.12); }
+  .toast button:focus-visible { outline: 3px solid var(--color-sky); outline-offset: 2px; }
 </style>

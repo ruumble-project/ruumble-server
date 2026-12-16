@@ -572,6 +572,10 @@ export const en: Messages = {
     dismiss: "Put away",
     executable: "This file can run programs. Only accept it if you expect it.",
     senderAway: "Sender not reachable right now",
+    arrived: (name) => `“${name}” has arrived. It is in your browser's downloads.`,
+    savedIn: (name, folder) => `“${name}” has arrived, saved in ${folder}`,
+    incomplete: (name) => `“${name}” did not arrive in full. You can accept it again in tube mail.`,
+    openFolder: "Open folder",
     state: {
       offered: "waiting",
       accepted: "accepting …",

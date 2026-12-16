@@ -11,6 +11,12 @@
 
 Changes marked ![server update](https://img.shields.io/badge/-server%20update-e67e22) reach you once the Ruumble server you use is updated.
 
+## New
+
+### Know where a received file went
+
+When you accept a file by tube mail, Ruumble now tells you once it has arrived. In Ruumble Client the notice shows the folder it was saved in, and **Open folder** takes you straight there. In a browser it tells you the file is in your downloads. If a download breaks off, you will see that too, and you can accept the file again.
+
 ## Better
 
 ### One sidebar for the board, the task board and Ruumble in a box ![server update](https://img.shields.io/badge/-server%20update-e67e22)

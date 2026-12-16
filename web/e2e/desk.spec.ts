@@ -17,6 +17,9 @@ async function asDesk(page: Page, history: unknown[] = []): Promise<void> {
       openAudioWizard: () => calls.push("audio"),
       disconnectServer: () => calls.push("disconnect"),
       showMenu: () => calls.push("menu"),
+      // downloads that are over and "Open folder" (#38)
+      downloaded: { connect: (h: (d: unknown) => void) => ((window as unknown as { deskDownloaded: typeof h }).deskDownloaded = h) },
+      openFolder: (path: string, cb: (ok: boolean) => void) => { calls.push(`folder:${path}`); cb(true); },
       logged: { connect: (h: (e: unknown) => void) => ((window as unknown as { deskLog: typeof h }).deskLog = h) },
       serverChanged: { connect: () => {} },
     };
@@ -53,6 +56,30 @@ test("Ruumble Client, Mumble offline: a button opens the client's connect dialog
   await expect(page.getByRole("link", { name: "Download the Ruumble plugin" })).toHaveCount(0);
   await page.getByRole("button", { name: "Connect to a server" }).click();
   expect(await page.evaluate(() => (window as unknown as { deskCalls: string[] }).deskCalls)).toEqual(["connect"]);
+});
+
+test("Ruumble Client: a received file says where it was saved and opens its folder (#38)", async ({ page }) => {
+  await asDesk(page);
+  await page.goto("/?fixture=sample&talking=0&debug");
+  await page.getByRole("button", { name: "Someone sends me a file" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("status").filter({ hasText: "Tube mail from" }).getByRole("button", { name: "Accept" }).click();
+  const url = (await download).url();
+  // the client reports it: not the browser's notice, but the folder with "Open folder"
+  await page.evaluate((url) => (window as unknown as { deskDownloaded: (d: unknown) => void }).deskDownloaded({
+    url, name: "Quarterly report (1).pdf", folder: "/home/anna/Downloads", path: "/home/anna/Downloads/Quarterly report (1).pdf", ok: true,
+  }), url);
+  const notice = page.getByRole("alert");
+  await expect(notice).toContainText("“Quarterly report (1).pdf” has arrived, saved in /home/anna/Downloads");
+  await expect(notice).not.toContainText("browser's downloads");
+  await notice.getByRole("button", { name: "Open folder" }).click();
+  await expect(notice).toHaveCount(0);
+  expect(await deskCalls(page)).toEqual(["folder:/home/anna/Downloads/Quarterly report (1).pdf"]);
+  // a download that is not a parcel (a board file) says nothing
+  await page.evaluate(() => (window as unknown as { deskDownloaded: (d: unknown) => void }).deskDownloaded({
+    url: "http://127.0.0.1:4173/api/board/files/x", name: "x.png", folder: "/tmp", path: "/tmp/x.png", ok: true,
+  }));
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("in a normal browser the plugin help stays", async ({ page }) => {

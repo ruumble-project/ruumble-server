@@ -106,6 +106,8 @@ test.describe("Tube mail", () => {
     expect((await download).suggestedFilename()).toBe("Quarterly report.pdf");
     await expect(toast).toHaveCount(0);
     await expect(button(page)).toHaveAccessibleName("Tube mail");
+    // once it is through: where it went, as far as a browser page can know (#38)
+    await expect(page.getByRole("alert")).toContainText("“Quarterly report.pdf” has arrived. It is in your browser's downloads.");
   });
 
   test("a program comes with a warning; later keeps it in the panel, where it can be declined", async ({ page }) => {

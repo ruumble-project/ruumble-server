@@ -5,6 +5,7 @@
  * chrome of its own. In a normal browser nothing of this exists and `available` stays false.
  */
 import type { DeskAdmin } from "./admin.ts";
+import { parseDownload, type DeskDownload } from "./download.ts";
 import { DeskTransmit, hasTransmit } from "./transmit.svelte.ts";
 import { DeskListen, hasListen } from "./listen.svelte.ts";
 import type { ListenRefusal } from "./listen.ts";
@@ -36,6 +37,9 @@ interface DeskObject {
   /** the rooms of the floor care (client#12), Ruumble Client 0.38 and newer */
   createChannel?(parentId: number, name: string, callback: (result: Record<string, unknown>) => void): void;
   removeChannel?(channelId: number, callback: (result: Record<string, unknown>) => void): void;
+  /** downloads that are over and "Open folder" (#38), Ruumble Client 0.42 and newer */
+  downloaded?: { connect(handler: (download: unknown) => void): void };
+  openFolder?(path: string, callback: (ok: boolean) => void): void;
   logged: { connect(handler: (entry: unknown) => void): void };
   serverChanged: { connect(handler: () => void): void };
 }
@@ -68,6 +72,10 @@ export class DeskState implements DeskAdmin {
   transmit = $state<DeskTransmit | null>(null);
   /** listening in on other rooms (#19); null in a browser and with older clients */
   listen = $state<DeskListen | null>(null);
+  /** the client says when a download is over and where it went, and opens its folder (#38); older clients do not */
+  reportsDownloads = $state(false);
+  /** a download is over: set by the app to tell the user */
+  onDownloaded: (download: DeskDownload) => void = () => {};
   /** the server refused to let the user listen: set by the app to show a message */
   onListenRefused: (channel: number, reason: ListenRefusal) => void = () => {};
 
@@ -88,6 +96,13 @@ export class DeskState implements DeskAdmin {
       this.canManageChannels = this.canEditChannels && typeof desk.createChannel === "function" && typeof desk.removeChannel === "function";
       if (hasTransmit(desk)) this.transmit = new DeskTransmit(desk);
       if (hasListen(desk)) this.listen = new DeskListen(desk, (channel, reason) => this.onListenRefused(channel, reason));
+      if (desk.downloaded && typeof desk.openFolder === "function") {
+        this.reportsDownloads = true;
+        desk.downloaded.connect((raw) => {
+          const download = parseDownload(raw);
+          if (download) this.onDownloaded(download);
+        });
+      }
       desk.logged.connect((raw) => this.add([raw]));
       desk.history((list) => this.add(list));
     });
@@ -172,6 +187,11 @@ export class DeskState implements DeskAdmin {
       if (!desk?.removeChannel) return resolve(false);
       desk.removeChannel(channelId, (r) => resolve(r?.sent === true));
     });
+  }
+
+  /** the folder of a download the client reported, in the system's file manager */
+  openFolder(path: string): void {
+    this.desk?.openFolder?.(path, () => {});
   }
 
   openSettings(): void {

@@ -617,6 +617,11 @@ export const de = {
     dismiss: "Wegräumen",
     executable: "Diese Datei kann Programme starten. Nimm sie nur an, wenn du sie erwartest.",
     senderAway: "Absender gerade nicht erreichbar",
+    /** after the own download (#38): where the file is now, or that it did not arrive in full */
+    arrived: (name: string) => `„${name}“ ist angekommen und liegt in den Downloads deines Browsers.`,
+    savedIn: (name: string, folder: string) => `„${name}“ ist angekommen, gespeichert in ${folder}`,
+    incomplete: (name: string) => `„${name}“ ist nicht vollständig angekommen. In der Rohrpost kannst du sie noch einmal annehmen.`,
+    openFolder: "Ordner öffnen",
     /** a recipient's state as the sender sees it */
     state: {
       offered: "wartet",

@@ -6,6 +6,10 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ## [Unreleased]
 
+### Added
+
+- **Tube mail:** whoever receives a file now hears when it has arrived. Inside Ruumble Client the notice names the folder it was saved in and has **Open folder**; in a browser it says the file is in the browser's downloads. A download that breaks off says so, and that it can be accepted again (#38)
+
 ### Changed
 
 - **One sidebar:** the board, the task board and Ruumble in a box share one place beside the floor plan. Narrow tabs in the building's outer wall ("Board", "Tasks", "Box") are always there, count what waits on each and open it; B, H and T open their tab, and the same key closes the sidebar again. "Integrated" or "Floating" now applies to the whole sidebar. Ruumble in a box no longer floats on its own and has the full height; its button in the top bar is gone (#37)

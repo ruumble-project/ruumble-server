@@ -22,7 +22,8 @@ import { TaskBoardState } from "./taskboard/state.svelte.ts";
 import { returnChannelOf } from "./model/cafeteria.ts";
 import { equipmentOf } from "./taskboard/model.ts";
 
-export type Notice = { text: string };
+/** a notice at the bottom of the page; `action`: one button beside its text, e.g. "Open folder" (#38) */
+export type Notice = { text: string; action?: { label: string; run: () => void } };
 
 const CLIENT_UPDATE_SEEN_KEY = "ruumble.clientUpdateSeen";
 function readClientUpdateSeen(): string | null {
@@ -77,6 +78,8 @@ export type CareView = { kind: "room"; value: RoomCare } | { kind: "floor"; valu
 /** a nudge for the own user stays longer than other notices: whoever was away from the screen should still see it */
 const NUDGE_NOTICE_MS = 30_000;
 const CUE_MS = 4000;
+/** a received file: long enough to read where it went and reach "Open folder" (#38) */
+const FETCHED_MS = 12_000;
 
 /** per room: creation time of the newest post the user has seen on its board (only in this browser) */
 const SEEN_KEY = "ruumble.boardSeen";
@@ -234,7 +237,20 @@ export class RuumbleState {
       notice: (text) => this.setNotice({ text }),
       download: startDownload,
       arrived: (name) => this.notices.notify("parcel-to-me", name),
+      fetched: (name, ok) => this.setNotice({ text: ok ? t().tube.arrived(name) : t().tube.incomplete(name) }, FETCHED_MS),
+      clientReports: () => this.desk.reportsDownloads,
     });
+    // Ruumble Client: a received file with its folder and "Open folder" (#38); board files and exports say nothing
+    this.desk.onDownloaded = (d) => {
+      const name = this.tube.claim(d.url);
+      if (name === null) return;
+      this.setNotice(
+        d.ok
+          ? { text: t().tube.savedIn(d.name, d.folder), action: { label: t().tube.openFolder, run: () => this.desk.openFolder(d.path) } }
+          : { text: t().tube.incomplete(name || d.name) },
+        FETCHED_MS,
+      );
+    };
   }
 
   start(): void {
