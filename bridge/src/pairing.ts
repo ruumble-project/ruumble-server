@@ -4,31 +4,48 @@
  * Further browsers: 6-digit code in the Mumble log, entered on the page (ADR-0012).
  * Key cabinet (ADR-0015): every token ("key") also has a coarse device label and when it was last used.
  * New keys are announced in the Mumble log of their owner, once per plugin address (ADR-0017).
+ *
+ * The keys are kept by the foundation (PairingService, site office ADR-0038) and come with every snapshot, so a
+ * cookie is checked locally; links and codes live for a minute or five and stay in this service's memory.
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, readFileSync, renameSync } from "node:fs";
+import { Code, ConnectError, createClient, type Client, type Transport } from "@connectrpc/connect";
 import type { DeviceKey, Locale } from "@ruumble/protocol";
 import { RateLimiter } from "./access.ts";
+import { PairingService } from "./gen/ruumble/foundation/v1/pairing_pb.js";
 
-interface TokenEntry {
+/** a key as the service reads it: the foundation's DeviceKey */
+export interface KeyEntry {
+  tokenSha256: string;
   certHash: string;
   name: string;
-  created: string;
-  /** "Firefox on Linux", from the User-Agent at pairing or first use (ADR-0015) */
-  device?: string;
-  lastUsed?: string;
-  /** addresses of plugin connections that were told about this key (ADR-0017); missing: from before, never told */
-  noticed?: string[];
+  createdUnixMs: bigint;
+  device: string;
+  /** 0: not known */
+  lastUsedUnixMs: bigint;
 }
 
-/** a new key is announced to plugin connections from further addresses for this long */
-export const KEY_NOTICE_DAYS = 30;
-/** at most this many addresses are remembered per key */
-const NOTICED_MAX = 5;
+/** who revokes a key by its id: the owner, or someone connected with Write on the root channel */
+export interface KeyActor {
+  certHash: string;
+  /** 0 when not connected */
+  session: number;
+}
 
-/** "last used" is written at most this often per key, so connecting does not rewrite the file every time */
-const TOUCH_INTERVAL_MS = 60 * 60_000;
+/** where the keys are kept: the foundation, or memory in the tests */
+export interface KeyStore {
+  /** every key, from the latest snapshot; null before the first */
+  all(): readonly KeyEntry[] | null;
+  /** resolves once the key is in `all()` */
+  issue(key: { tokenSha256: string; certHash: string; name: string; device: string }): Promise<void>;
+  /** a web UI connected with this key (last used at most hourly, the device label if the key has none) */
+  touch(tokenSha256: string, device: string): Promise<void>;
+  /** keys of the person not told to plugin connections from this address yet; they count as told afterwards */
+  notice(certHash: string, address: string): Promise<{ device: string; created: number }[]>;
+  /** by the token's hash (logout) or by the key's id with the actor; resolves once the key is gone from `all()` */
+  revoke(key: { tokenSha256: string } | { id: string; actor: KeyActor }): Promise<KeyEntry | "not-found" | "forbidden">;
+}
 
 /** coarse, privacy-friendly description of a browser: browser family and operating system, no versions */
 export function deviceLabel(userAgent: string | undefined): string {
@@ -82,25 +99,27 @@ export function pairingCodeText(code: string, locale: Locale = "de"): string {
 }
 
 export class Pairing {
-  private readonly file: string | null;
+  private readonly keyStore: KeyStore;
   private readonly codeTtlMs: number;
   private readonly codes = new Map<string, { certHash: string; name: string; expires: number }>();
   private readonly requests = new Map<string, CodeRequest>();
   /** one request with codes per address and 10 s */
   private readonly codeRequests = new RateLimiter(1, CODE_REQUEST_INTERVAL_MS);
-  private tokens: Record<string, TokenEntry> = {};
 
-  /** `file = null`: in memory only (tests) */
-  constructor(file: string | null, codeTtlMs = 60_000) {
-    this.file = file;
+  constructor(keys: KeyStore, codeTtlMs = 60_000) {
+    this.keyStore = keys;
     this.codeTtlMs = codeTtlMs;
-    if (file) {
-      try {
-        this.tokens = JSON.parse(readFileSync(file, "utf8")) as Record<string, TokenEntry>;
-      } catch {
-        this.tokens = {};
-      }
-    }
+  }
+
+  /** the keys are known (a snapshot arrived): before that, nobody can be told they are not paired */
+  get ready(): boolean {
+    return this.keyStore.all() !== null;
+  }
+
+  private entry(token: string | undefined): KeyEntry | undefined {
+    if (!token) return undefined;
+    const hash = sha256(token);
+    return this.keyStore.all()?.find((k) => k.tokenSha256 === hash);
   }
 
   createCode(certHash: string, name: string, now = Date.now()): string {
@@ -111,11 +130,11 @@ export class Pairing {
   }
 
   /** exchange a one-time code for a device token; `null` if unknown or expired */
-  redeem(code: string, now = Date.now(), userAgent?: string): string | null {
+  async redeem(code: string, now = Date.now(), userAgent?: string): Promise<string | null> {
     const entry = this.codes.get(code);
     this.codes.delete(code);
     if (!entry || entry.expires < now) return null;
-    return this.issue(entry.certHash, entry.name, now, userAgent);
+    return this.issue(entry.certHash, entry.name, userAgent);
   }
 
   /**
@@ -143,7 +162,7 @@ export class Pairing {
   }
 
   /** code entered on the page → device token; after 5 wrong attempts the request is void */
-  confirmCode(request: string, code: string, now = Date.now(), userAgent?: string): string | "wrong-code" | "expired" {
+  async confirmCode(request: string, code: string, now = Date.now(), userAgent?: string): Promise<string | "wrong-code" | "expired"> {
     const r = this.requests.get(request);
     if (!r || r.expires < now) {
       this.requests.delete(request);
@@ -157,27 +176,19 @@ export class Pairing {
       return "expired";
     }
     this.requests.delete(request);
-    return this.issue(target.certHash, target.name, now, userAgent);
+    return this.issue(target.certHash, target.name, userAgent);
   }
 
-  private issue(certHash: string, name: string, now: number, userAgent?: string): string {
+  private async issue(certHash: string, name: string, userAgent?: string): Promise<string> {
     const token = randomBytes(32).toString("base64url");
-    const at = new Date(now).toISOString();
-    this.tokens[sha256(token)] = { certHash, name, created: at, device: deviceLabel(userAgent), lastUsed: at, noticed: [] };
-    this.save();
+    await this.keyStore.issue({ tokenSha256: sha256(token), certHash, name, device: deviceLabel(userAgent) });
     return token;
   }
 
   /** a web UI connected with this token: note when, and the device if not known yet (keys from before ADR-0015) */
-  touch(token: string | undefined, userAgent: string | undefined, now = Date.now()): void {
-    const entry = token ? this.tokens[sha256(token)] : undefined;
-    if (!entry) return;
-    const device = entry.device || deviceLabel(userAgent);
-    const stale = !entry.lastUsed || now - Date.parse(entry.lastUsed) >= TOUCH_INTERVAL_MS;
-    if (!stale && device === entry.device) return;
-    entry.device = device;
-    if (stale) entry.lastUsed = new Date(now).toISOString();
-    this.save();
+  async touch(token: string | undefined, userAgent: string | undefined): Promise<void> {
+    const entry = this.entry(token);
+    if (entry) await this.keyStore.touch(entry.tokenSha256, deviceLabel(userAgent));
   }
 
   /**
@@ -185,62 +196,124 @@ export class Pairing {
    * they count as told from now on (ADR-0017). A forger who received the first notice cannot hide the key from the
    * real user's plugin at another address.
    */
-  takeUnnoticedKeys(certHash: string, address: string, now = Date.now()): { device: string; created: number }[] {
-    const found: { device: string; created: number }[] = [];
-    for (const e of Object.values(this.tokens)) {
-      const created = Date.parse(e.created);
-      if (e.certHash !== certHash || !e.noticed || e.noticed.includes(address) || now - created > KEY_NOTICE_DAYS * 86_400_000) continue;
-      e.noticed = [...e.noticed, address].slice(-NOTICED_MAX);
-      found.push({ device: e.device ?? "", created });
-    }
-    if (found.length) this.save();
-    return found.sort((a, b) => a.created - b.created);
+  takeUnnoticedKeys(certHash: string, address: string): Promise<{ device: string; created: number }[]> {
+    return this.keyStore.notice(certHash, address);
   }
 
   /** public name of the key behind a token, null if unknown */
   keyIdOf(token: string | undefined): string | null {
-    if (!token) return null;
-    const hash = sha256(token);
-    return this.tokens[hash] ? keyId(hash) : null;
+    const e = this.entry(token);
+    return e ? keyId(e.tokenSha256) : null;
+  }
+
+  /** the public names of every key */
+  keyIds(): Set<string> {
+    return new Set((this.keyStore.all() ?? []).map((k) => keyId(k.tokenSha256)));
   }
 
   /** every key, grouped by person (certificate hash), newest first; `current`: the key of the asking browser */
   keys(current: string | null = null): { certHash: string; name: string; keys: DeviceKey[] }[] {
-    const holders = new Map<string, { certHash: string; name: string; keys: DeviceKey[]; latest: string }>();
-    for (const [hash, e] of Object.entries(this.tokens)) {
-      const h = holders.get(e.certHash) ?? { certHash: e.certHash, name: e.name, keys: [], latest: "" };
-      if (e.created > h.latest) Object.assign(h, { name: e.name, latest: e.created }); // the name at the latest pairing
-      const id = keyId(hash);
-      h.keys.push({ id, device: e.device ?? "", created: Date.parse(e.created), lastUsed: e.lastUsed ? Date.parse(e.lastUsed) : null, current: id === current });
+    const holders = new Map<string, { certHash: string; name: string; keys: DeviceKey[]; latest: number }>();
+    for (const e of this.keyStore.all() ?? []) {
+      const created = Number(e.createdUnixMs);
+      const h = holders.get(e.certHash) ?? { certHash: e.certHash, name: e.name, keys: [], latest: -Infinity };
+      if (created > h.latest) Object.assign(h, { name: e.name, latest: created }); // the name at the latest pairing
+      const id = keyId(e.tokenSha256);
+      h.keys.push({ id, device: e.device, created, lastUsed: e.lastUsedUnixMs ? Number(e.lastUsedUnixMs) : null, current: id === current });
       holders.set(e.certHash, h);
     }
     return [...holders.values()].map(({ latest: _latest, ...h }) => ({ ...h, keys: h.keys.sort((a, b) => b.created - a.created) }));
   }
 
-  /** revoke a key by its public name; returns the certificate hash it belonged to, null if unknown */
-  revokeKey(id: string): string | null {
-    const hash = Object.keys(this.tokens).find((h) => keyId(h) === id);
-    if (!hash) return null;
-    const { certHash } = this.tokens[hash]!;
-    delete this.tokens[hash];
-    this.save();
-    return certHash;
+  /** revoke a key by its public name; the foundation checks that the actor owns it or has Write on the root */
+  async revokeKey(id: string, actor: KeyActor): Promise<KeyEntry | "not-found" | "forbidden"> {
+    return this.keyStore.revoke({ id, actor });
   }
 
   certHashOf(token: string | undefined): string | null {
-    return token ? (this.tokens[sha256(token)]?.certHash ?? null) : null;
+    return this.entry(token)?.certHash ?? null;
   }
 
-  revoke(token: string): void {
-    delete this.tokens[sha256(token)];
-    this.save();
+  /** logging out: whoever holds the token may */
+  async revoke(token: string): Promise<void> {
+    await this.keyStore.revoke({ tokenSha256: sha256(token) });
+  }
+}
+
+/** PairingService on the node's socket; the keys come with the snapshot */
+export class FoundationKeys implements KeyStore {
+  private readonly client: Client<typeof PairingService>;
+  private readonly o: { transport: Transport; keys: () => readonly KeyEntry[] | null; caughtUp: (index: bigint) => Promise<void> };
+
+  constructor(o: { transport: Transport; keys: () => readonly KeyEntry[] | null; caughtUp: (index: bigint) => Promise<void> }) {
+    this.o = o;
+    this.client = createClient(PairingService, o.transport);
   }
 
-  private save(): void {
-    if (!this.file) return;
-    mkdirSync(dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.tokens, null, 2), { mode: 0o600 });
-    renameSync(tmp, this.file);
+  all(): readonly KeyEntry[] | null {
+    return this.o.keys();
   }
+
+  async issue(key: { tokenSha256: string; certHash: string; name: string; device: string }): Promise<void> {
+    const res = await this.client.issueKey(key);
+    await this.o.caughtUp(res.position?.appliedIndex ?? 0n);
+  }
+
+  async touch(tokenSha256: string, device: string): Promise<void> {
+    await this.client.touchKey({ tokenSha256, device });
+  }
+
+  async notice(certHash: string, address: string): Promise<{ device: string; created: number }[]> {
+    const res = await this.client.noticeKeys({ certHash, address });
+    return res.keys.map((k) => ({ device: k.device, created: Number(k.createdUnixMs) }));
+  }
+
+  async revoke(key: { tokenSha256: string } | { id: string; actor: KeyActor }): Promise<KeyEntry | "not-found" | "forbidden"> {
+    try {
+      const res = await this.client.revokeKey("id" in key ? { actor: key.actor, key: { case: "id", value: key.id } } : { key: { case: "tokenSha256", value: key.tokenSha256 } });
+      await this.o.caughtUp(res.position?.appliedIndex ?? 0n);
+      return res.key!;
+    } catch (e) {
+      if (e instanceof ConnectError && e.code === Code.NotFound) return "not-found";
+      if (e instanceof ConnectError && e.code === Code.PermissionDenied) return "forbidden";
+      throw e;
+    }
+  }
+}
+
+/** the service's former tokens.json, as it was written */
+interface TokenFileEntry {
+  certHash?: string;
+  name?: string;
+  created?: string;
+  device?: string;
+  lastUsed?: string;
+  noticed?: string[];
+}
+
+const ms = (iso: string | undefined): bigint => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? BigInt(t) : 0n;
+};
+
+/**
+ * The keys of tokens.json once into the foundation (ADR-0038), then the file is renamed to tokens.json.imported.
+ * null without the file; the number taken over otherwise (0 when the foundation keeps keys already).
+ */
+export async function importTokenFile(file: string, transport: Transport): Promise<number | null> {
+  if (!existsSync(file)) return null;
+  const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, TokenFileEntry>;
+  const keys = Object.entries(raw).map(([tokenSha256, e]) => ({
+    key: { tokenSha256, certHash: e.certHash ?? "", name: e.name ?? "", createdUnixMs: ms(e.created), device: e.device ?? "", lastUsedUnixMs: ms(e.lastUsed) },
+    noticed: e.noticed ?? [],
+    neverNotice: !Array.isArray(e.noticed),
+  }));
+  let imported = 0;
+  try {
+    imported = (await createClient(PairingService, transport).importKeys({ keys })).imported;
+  } catch (e) {
+    if (!(e instanceof ConnectError && e.code === Code.FailedPrecondition)) throw e;
+  }
+  renameSync(file, `${file}.imported`);
+  return imported;
 }

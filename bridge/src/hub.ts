@@ -284,6 +284,11 @@ export class Hub {
     for (const ui of [...this.uis]) if (ui.keyId === keyId) ui.conn.close(4401, "not-paired");
   }
 
+  /** the keys known now (a snapshot): web UIs whose key is gone, revoked through any node, become unpaired */
+  keysPresent(ids: ReadonlySet<string>): void {
+    for (const ui of [...this.uis]) if (ui.keyId && !ids.has(ui.keyId)) ui.conn.close(4401, "not-paired");
+  }
+
   /** a browser was paired for `certHash`: tell its owner in the Mumble log, if their plugin is connected (ADR-0017) */
   keyIssued(certHash: string): void {
     const p = this.plugins.get(certHash);
@@ -291,10 +296,14 @@ export class Hub {
   }
 
   /** keys this plugin's address has not been told about yet (new ones, or ones told only to another address) */
-  private announceKeys(p: PluginEntry, now = Date.now()): void {
-    for (const k of this.opts.pairing.takeUnnoticedKeys(p.certHash, normalize(p.remoteAddress), now)) {
-      p.conn.send({ v, type: "notify", text: newKeyText(k.device, k.created, now, p.locale) });
-    }
+  private announceKeys(p: PluginEntry): void {
+    this.opts.pairing.takeUnnoticedKeys(p.certHash, normalize(p.remoteAddress)).then(
+      (keys) => {
+        const now = Date.now();
+        for (const k of keys) p.conn.send({ v, type: "notify", text: newKeyText(k.device, k.created, now, p.locale) });
+      },
+      (e: unknown) => this.log("New keys not announced", { error: String(e) }),
+    );
   }
 
   /** Virtual server restarted: sessions are reassigned, plugins register again (S2). */

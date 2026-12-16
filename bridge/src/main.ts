@@ -5,9 +5,9 @@
  *   PUBLIC_URL                                   optional base URL for pairing links; unset: the address the plugin connected to
  *   PORT (64080), HOST (0.0.0.0)                 HTTP/WebSocket
  *   WEB_DIST                                     built web UI (web/dist)
- *   DATA_DIR (./data)                            device tokens and board (tokens.json, board.sqlite,
- *                                                board/); statuses, equipment and the task board are kept by the
- *                                                foundation (site office ADR-0038)
+ *   DATA_DIR (./data)                            the former tokens.json, equipment.json, taskboard.json,
+ *                                                board.sqlite and board/: taken over by the foundation once
+ *                                                and renamed *.imported (site office ADR-0038)
  *   PLUGIN_BUNDLE, PLUGIN_BUNDLE_DIR             optional: .mumble_plugin for /download (file or directory)
  *   ADDRESS_CHECK (warn)                         off | warn | enforce (ADR-0004; behind hairpin NAT only warn works, P7)
  *   TRUST_PROXY (false)                          behind a reverse proxy: its address(es) or CIDR, comma-separated (then
@@ -46,7 +46,7 @@ import { maintenanceRoutes } from "./maintenance.ts";
 import { nudgeRoutes } from "./nudge.ts";
 import { FoundationLive } from "./foundation.ts";
 import { originGuard } from "./origin.ts";
-import { Pairing } from "./pairing.ts";
+import { FoundationKeys, Pairing, importTokenFile } from "./pairing.ts";
 import { FoundationStatuses, statusRoutes } from "./status.ts";
 import { chatRoutes } from "./chat.ts";
 import { Equipments, equipmentRoutes, foundationSetter, importEquipmentFile } from "./equipment.ts";
@@ -90,7 +90,8 @@ if (config.trustProxy === true) {
   app.log.warn("TRUST_PROXY=true trusts X-Forwarded-For from every sender; set the proxy's address instead (ADR-0017)");
 }
 
-const pairing = new Pairing(resolve(dataDir, "tokens.json"));
+/** the former tokens.json is taken over first; until then, and until the first snapshot, nobody is told they are not paired */
+let keysImported = false;
 /** the Watch on the foundation is open; when the last snapshot came; whether the node is outside the majority */
 let connected = false;
 let lastSnapshot = 0;
@@ -105,6 +106,7 @@ const source: FoundationLive = new FoundationLive({
     lastError = null;
     avatars.sync(state.users.flatMap((u) => (u.userId === null ? [] : [u.userId])));
     hub.setState(state);
+    if (pairing.ready) hub.keysPresent(pairing.keyIds());
   },
   onConnected: (up) => {
     connected = up;
@@ -123,6 +125,8 @@ const source: FoundationLive = new FoundationLive({
     app.log.warn({ error: lastError, socket: config.foundationSocket }, "Foundation unreachable, retrying");
   },
 });
+// keys of paired browsers: kept by the foundation, every snapshot carries them (ADR-0038)
+const pairing = new Pairing(new FoundationKeys({ transport: source.transport, keys: () => (keysImported ? (source.state?.keys ?? null) : null), caughtUp: (i) => source.caughtUp(i) }));
 const avatars: AvatarCache = new AvatarCache({ fetch: (id) => source.texture(id), onChange: () => hub.rebroadcast() });
 const hub: Hub = new Hub({
   source,
@@ -157,8 +161,27 @@ let settings: BuildingSettings | null = null;
 const refreshSettings = () => board.settings().then((s) => void (settings = s), () => {});
 const settingsTimer = setInterval(refreshSettings, 60_000);
 void source.next(10_000).then(refreshSettings);
-// the service's former equipment.json comes over once
-void source.next(10_000).then(async () => {
+// the service's former tokens.json comes over once, before anyone's cookie is checked; tried until it worked
+void (async () => {
+  for (;;) {
+    if (!source.state) await source.next(10_000);
+    try {
+      const keys = await importTokenFile(resolve(dataDir, "tokens.json"), source.transport);
+      if (keys !== null) {
+        log("Keys taken over by the foundation", { keys });
+        await source.next(2000);
+      }
+      keysImported = true;
+      return void importRest();
+    } catch (e) {
+      app.log.warn({ error: String(e) }, "Keys not taken over yet; trying again");
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+})();
+// the service's former equipment.json, taskboard.json and board come over once, after the keys: the task board's
+// file names people by person id, and the paired people give their certificates back
+async function importRest(): Promise<void> {
   try {
     const imported = await importEquipmentFile(resolve(dataDir, "equipment.json"), source.transport);
     if (imported !== null) log("Equipment taken over by the foundation", { channels: imported });
@@ -169,9 +192,9 @@ void source.next(10_000).then(async () => {
     const boardDone = await importBoardFiles(dataDir, source.transport);
     if (boardDone) log("Board taken over by the foundation", { ...boardDone });
   } catch (e) {
-    app.log.warn({ error: String(e) }, "Equipment not taken over yet; trying again at the next start");
+    app.log.warn({ error: String(e) }, "Equipment, task board or board not taken over yet; trying again at the next start");
   }
-});
+}
 
 // ---------------------------------------------------------------- HTTP
 
@@ -221,12 +244,15 @@ app.get("/ws/plugin", { websocket: true }, (socket, req) => {
 
 app.get("/ws/ui", { websocket: true }, (socket, req) => {
   const token = tokenOf(req.headers.cookie);
-  pairing.touch(token, req.headers["user-agent"]); // key cabinet: last used, device (ADR-0015)
+  // the keys are not known yet (no snapshot, or tokens.json still being taken over): try again in a moment
+  if (!pairing.ready) return socket.close(1013, "try-again");
+  // key cabinet: last used, device (ADR-0015)
+  pairing.touch(token, req.headers["user-agent"]).catch((e: unknown) => app.log.warn({ error: String(e) }, "Key not touched"));
   wire(socket, hub.uiConnected(conn(socket), pairing.certHashOf(token), pairing.keyIdOf(token)));
 });
 
 app.get<{ Querystring: { code?: string } }>("/pair", async (req, reply) => {
-  const token = req.query.code ? pairing.redeem(req.query.code, Date.now(), req.headers["user-agent"]) : null;
+  const token = req.query.code ? await pairing.redeem(req.query.code, Date.now(), req.headers["user-agent"]) : null;
   if (!token) {
     // language like the web UI: German if the browser prefers it, otherwise English
     const de = /^\s*de\b/i.test(String(req.headers["accept-language"] ?? "").split(",").find((l) => /^\s*(de|en)\b/i.test(l)) ?? "");
@@ -256,7 +282,7 @@ app.post("/api/pair/request", async (req, reply) => {
 app.post("/api/pair/confirm", async (req, reply) => {
   const body = PairConfirm.safeParse(req.body);
   if (!body.success) return reply.code(400).send({ error: "invalid" });
-  const result = pairing.confirmCode(body.data.request, body.data.code, Date.now(), req.headers["user-agent"]);
+  const result = await pairing.confirmCode(body.data.request, body.data.code, Date.now(), req.headers["user-agent"]);
   if (result === "wrong-code" || result === "expired") return reply.code(PAIR_ERROR_STATUS[result]).send({ error: result });
   setTokenCookie(req, reply, result);
   hub.keyIssued(pairing.certHashOf(result)!);
@@ -293,7 +319,7 @@ await app.register(maintenanceRoutes, { board, gate, log: (msg, extra) => (log(m
 
 app.post("/logout", async (req, reply) => {
   const token = tokenOf(req.headers.cookie);
-  if (token) pairing.revoke(token);
+  if (token) await pairing.revoke(token).catch((e: unknown) => app.log.warn({ error: String(e) }, "Key not removed at logout"));
   reply.header("Set-Cookie", `${TOKEN_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
   return { ok: true };
 });

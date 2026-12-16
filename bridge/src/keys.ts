@@ -14,7 +14,7 @@ import type { Pairing } from "./pairing.ts";
 export interface KeyRouteOptions {
   pairing: Pairing;
   hub: Hub;
-  /** who is asking and their Write permission (access.ts) */
+  /** who is asking and their Write permission (access.ts); the foundation checks the revoke again */
   gate: Gate;
   /** device token from the cookie header */
   tokenOf: (cookieHeader: string | undefined) => string | undefined;
@@ -25,12 +25,12 @@ export interface KeyRouteOptions {
 
 export async function keyRoutes(app: FastifyInstance, o: KeyRouteOptions): Promise<void> {
   /** the asking person (paired, Mumble not needed for the own keys) and whether they administer the building */
-  async function holder(req: FastifyRequest): Promise<{ certHash: string; keyId: string | null; admin: boolean } | null> {
+  async function holder(req: FastifyRequest): Promise<{ certHash: string; session: number; keyId: string | null; admin: boolean } | null> {
     const certHash = o.gate.certHash(req);
     if (!certHash) return null;
     const viewer = o.gate.viewer(req);
     const admin = !!viewer && (await o.gate.mayWrite(viewer, 0));
-    return { certHash, keyId: o.pairing.keyIdOf(o.tokenOf(req.headers.cookie)), admin };
+    return { certHash, session: viewer?.session ?? 0, keyId: o.pairing.keyIdOf(o.tokenOf(req.headers.cookie)), admin };
   }
 
   app.get("/api/keys", async (req, reply) => {
@@ -51,7 +51,8 @@ export async function keyRoutes(app: FastifyInstance, o: KeyRouteOptions): Promi
     const owner = o.pairing.keys().find((x) => x.keys.some((k) => k.id === id));
     if (!owner) return fail(reply, "not-found");
     if (owner.certHash !== h.certHash && !h.admin) return fail(reply, "forbidden");
-    o.pairing.revokeKey(id);
+    const revoked = await o.pairing.revokeKey(id, { certHash: h.certHash, session: h.session });
+    if (revoked === "not-found" || revoked === "forbidden") return fail(reply, revoked);
     o.log?.("Key revoked", { key: id, own: owner.certHash === h.certHash, holder: owner.name });
     o.hub.keyRevoked(id);
     if (id === h.keyId) o.clearCookie(reply);

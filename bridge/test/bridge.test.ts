@@ -3,6 +3,7 @@ import type { BridgeToPlugin, BridgeToUi } from "@ruumble/protocol";
 import { Hub } from "../src/hub.ts";
 import { formatAddress } from "../src/foundation.ts";
 import { CODE_REQUEST_INTERVAL_MS, CODE_REQUEST_TTL_MS, Pairing, newKeyText, pairingCodeText } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40);
@@ -11,7 +12,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 async function setup(opts: { preview?: boolean; addressCheck?: "off" | "warn" | "enforce" } = {}) {
   const source = new FakeSource();
-  const pairing = new Pairing(null);
+  const pairing = new Pairing(new MemoryKeys());
   const hub = new Hub({ source, pairing, publicUrl: "https://ruumble.test", addressCheck: opts.addressCheck ?? "warn", preview: opts.preview ?? false });
   const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
   await poller.poll();
@@ -20,7 +21,7 @@ async function setup(opts: { preview?: boolean; addressCheck?: "off" | "warn" | 
 
 async function pairedUi(hub: Hub, pairing: Pairing, certHash = A) {
   const code = pairing.createCode(certHash, "Anna");
-  const token = pairing.redeem(code)!;
+  const token = (await pairing.redeem(code))!;
   const ui = recorder<BridgeToUi>();
   const handler = hub.uiConnected(ui.conn, pairing.certHashOf(token));
   return { ui, handler, token };
@@ -35,20 +36,20 @@ describe("formatAddress", () => {
 });
 
 describe("Pairing", () => {
-  it("one-time code works only once and only until expiry", () => {
-    const p = new Pairing(null, 60_000);
+  it("one-time code works only once and only until expiry", async () => {
+    const p = new Pairing(new MemoryKeys(), 60_000);
     const code = p.createCode(A, "Anna", 0);
-    expect(p.redeem(code, 1000)).toBeTruthy();
-    expect(p.redeem(code, 1000)).toBeNull();
-    expect(p.redeem(p.createCode(A, "Anna", 0), 61_000)).toBeNull();
+    expect(await p.redeem(code, 1000)).toBeTruthy();
+    expect(await p.redeem(code, 1000)).toBeNull();
+    expect(await p.redeem(p.createCode(A, "Anna", 0), 61_000)).toBeNull();
   });
 
-  it("token belongs to the hash and can be revoked", () => {
-    const p = new Pairing(null);
-    const token = p.redeem(p.createCode(A, "Anna"))!;
+  it("token belongs to the hash and can be revoked", async () => {
+    const p = new Pairing(new MemoryKeys());
+    const token = (await p.redeem(p.createCode(A, "Anna")))!;
     expect(p.certHashOf(token)).toBe(A);
     expect(p.certHashOf("wrong")).toBeNull();
-    p.revoke(token);
+    await p.revoke(token);
     expect(p.certHashOf(token)).toBeNull();
   });
 });
@@ -57,21 +58,21 @@ describe("Pairing with a code (ADR-0012)", () => {
   const anna = { certHash: A, name: "Anna" };
   const B = "b".repeat(40);
 
-  it("one 6-digit code per target; the right code gives a token for that hash, only once", () => {
-    const p = new Pairing(null);
+  it("one 6-digit code per target; the right code gives a token for that hash, only once", async () => {
+    const p = new Pairing(new MemoryKeys());
     const r = p.requestCodes("10.0.0.7", [anna, { certHash: B, name: "Ben" }], 0);
     if (typeof r === "string") throw new Error(r);
     expect(r.codes).toHaveLength(2);
     for (const c of r.codes) expect(c.code).toMatch(/^\d{6}$/);
     expect(r.codes[0]!.code).not.toBe(r.codes[1]!.code);
     const ben = r.codes.find((c) => c.certHash === B)!.code;
-    const token = p.confirmCode(r.request, ben, 1000);
+    const token = await p.confirmCode(r.request, ben, 1000);
     expect(p.certHashOf(token)).toBe(B);
-    expect(p.confirmCode(r.request, ben, 1000)).toBe("expired");
+    expect(await p.confirmCode(r.request, ben, 1000)).toBe("expired");
   });
 
   it("no target → no-plugin; second request from the same address within 10 s → rate-limited", () => {
-    const p = new Pairing(null);
+    const p = new Pairing(new MemoryKeys());
     expect(p.requestCodes("10.0.0.7", [], 0)).toBe("no-plugin");
     expect(typeof p.requestCodes("10.0.0.7", [anna], 0)).toBe("object");
     expect(p.requestCodes("10.0.0.7", [anna], CODE_REQUEST_INTERVAL_MS - 1)).toBe("rate-limited");
@@ -79,31 +80,34 @@ describe("Pairing with a code (ADR-0012)", () => {
     expect(typeof p.requestCodes("10.0.0.7", [anna], CODE_REQUEST_INTERVAL_MS)).toBe("object");
   });
 
-  it("5 wrong attempts or expiry void the request", () => {
-    const p = new Pairing(null);
+  it("5 wrong attempts or expiry void the request", async () => {
+    const p = new Pairing(new MemoryKeys());
     const r = p.requestCodes("10.0.0.7", [anna], 0);
     if (typeof r === "string") throw new Error(r);
     const wrong = r.codes[0]!.code === "000000" ? "000001" : "000000";
-    for (let i = 0; i < 4; i++) expect(p.confirmCode(r.request, wrong, 0)).toBe("wrong-code");
-    expect(p.confirmCode(r.request, wrong, 0)).toBe("expired");
-    expect(p.confirmCode(r.request, r.codes[0]!.code, 0)).toBe("expired");
+    for (let i = 0; i < 4; i++) expect(await p.confirmCode(r.request, wrong, 0)).toBe("wrong-code");
+    expect(await p.confirmCode(r.request, wrong, 0)).toBe("expired");
+    expect(await p.confirmCode(r.request, r.codes[0]!.code, 0)).toBe("expired");
     const late = p.requestCodes("10.0.0.9", [anna], 0);
     if (typeof late === "string") throw new Error(late);
-    expect(p.confirmCode(late.request, late.codes[0]!.code, CODE_REQUEST_TTL_MS + 1)).toBe("expired");
-    expect(p.confirmCode("unknown", "123456", 0)).toBe("expired");
+    expect(await p.confirmCode(late.request, late.codes[0]!.code, CODE_REQUEST_TTL_MS + 1)).toBe("expired");
+    expect(await p.confirmCode("unknown", "123456", 0)).toBe("expired");
   });
 
-  it("new key notice: just now or with the date, keys older than 30 days are not told any more", () => {
+  it("new key notice: just now or with the date, keys older than 30 days are not told any more", async () => {
     const day = 86_400_000;
     const now = Date.UTC(2026, 9, 3, 12);
     expect(newKeyText("Safari on iOS", now - 2 * day, now, "en")).toBe('On 1 October 2026, a browser was paired with your Mumble certificate (Safari on iOS). If that was not you, revoke the key in Ruumble under "My keys".');
     expect(newKeyText("", now - 2 * day, now, "de")).toMatch(/^Am 1\. Oktober 2026 wurde ein Browser .* \(unbekannter Browser\)/);
-    const pairing = new Pairing(null);
-    pairing.redeem(pairing.createCode(A, "Anna", now - 40 * day), now - 40 * day);
-    pairing.redeem(pairing.createCode(A, "Anna", now - day), now - day);
-    expect(pairing.takeUnnoticedKeys(A, "10.0.0.7", now)).toHaveLength(1);
-    expect(pairing.takeUnnoticedKeys(A, "10.0.0.7", now)).toEqual([]);
-    expect(pairing.takeUnnoticedKeys("b".repeat(40), "10.0.0.8", now)).toEqual([]);
+    let clock = now - 40 * day;
+    const pairing = new Pairing(new MemoryKeys(() => clock));
+    await pairing.redeem(pairing.createCode(A, "Anna", clock), clock);
+    clock = now - day;
+    await pairing.redeem(pairing.createCode(A, "Anna", clock), clock);
+    clock = now;
+    expect(await pairing.takeUnnoticedKeys(A, "10.0.0.7")).toHaveLength(1);
+    expect(await pairing.takeUnnoticedKeys(A, "10.0.0.7")).toEqual([]);
+    expect(await pairing.takeUnnoticedKeys("b".repeat(40), "10.0.0.8")).toEqual([]);
   });
 
   it("notice text in the plugin's language, code in two groups", () => {
@@ -192,7 +196,7 @@ describe("Hub: Plugin", () => {
 
   it("without publicUrl the pairing link uses the address the plugin connected to", async () => {
     const source = new FakeSource();
-    const hub = new Hub({ source, pairing: new Pairing(null), addressCheck: "off", preview: false });
+    const hub = new Hub({ source, pairing: new Pairing(new MemoryKeys()), addressCheck: "off", preview: false });
     const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     const plugin = recorder<BridgeToPlugin>();
@@ -243,7 +247,7 @@ describe("Hub: Plugin", () => {
 
   it("unknown session: query again first, then decide", async () => {
     const source = new FakeSource();
-    const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "https://r.test", addressCheck: "off", preview: false, refresh: () => poller.poll() });
+    const hub = new Hub({ source, pairing: new Pairing(new MemoryKeys()), publicUrl: "https://r.test", addressCheck: "off", preview: false, refresh: () => poller.poll() });
     const poller: FakeLive = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     source.users.push({ ...source.users[0]!, session: 9, name: "New" });
@@ -301,15 +305,18 @@ describe("Hub: Plugin", () => {
     const h = hub.pluginConnected(forger.conn, "192.168.1.60");
     await h.onMessage(hello());
     const code = new URL(forger.last("welcome")!.pairUrl!).searchParams.get("code")!;
-    pairing.redeem(code, Date.now(), "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0");
+    await pairing.redeem(code, Date.now(), "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0");
     hub.keyIssued(A);
+    await flush();
     expect(forger.last("notify")?.text).toBe("Gerade wurde ein Browser mit deinem Mumble-Zertifikat gekoppelt (Firefox unter Linux). Warst du das nicht, ziehe den Schlüssel in Ruumble unter „Meine Schlüssel“ zurück.");
     h.onClose();
     const real = recorder<BridgeToPlugin>();
     await hub.pluginConnected(real.conn, "10.0.0.7").onMessage(JSON.stringify({ ...JSON.parse(hello(7, A, true)), locale: "en" }));
+    await flush();
     expect(real.last("notify")?.text).toMatch(/^A browser was paired with your Mumble certificate \(Firefox on Linux\)/);
     const again = recorder<BridgeToPlugin>();
     await hub.pluginConnected(again.conn, "10.0.0.7").onMessage(hello(7, A, true));
+    await flush();
     expect(again.last("notify")).toBeUndefined(); // told this address already
   });
 
@@ -331,7 +338,7 @@ describe("Hub: pairing with a code", () => {
     if (typeof r === "string") throw new Error(r);
     const text = anna.last("notify")?.text ?? "";
     const code = /\b(\d{6})\b/.exec(text)![1]!;
-    expect(pairing.certHashOf(pairing.confirmCode(r.request, code))).toBe(A);
+    expect(pairing.certHashOf((await pairing.confirmCode(r.request, code)))).toBe(A);
     // Mumble's address of Anna is 10.0.0.7 (fake)
     const again = hub.requestPairing("10.0.0.7");
     expect(typeof again).toBe("object");
@@ -427,7 +434,7 @@ describe("Hub: web UI", () => {
 
   it("snapshot: userId, idleMinutes, recording and avatar version", async () => {
     const source = new FakeSource();
-    const pairing = new Pairing(null);
+    const pairing = new Pairing(new MemoryKeys());
     const hub = new Hub({ source, pairing, publicUrl: "https://r.test", addressCheck: "off", preview: true, avatarVersion: (id) => (id === 1 ? "0123456789abcdef" : null) });
     const poller = new FakeLive(source, { onChange: (st) => hub.setState(st) });
     await poller.poll();

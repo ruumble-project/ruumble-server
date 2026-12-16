@@ -5,6 +5,7 @@ import { Gate } from "../src/access.ts";
 import { Hub } from "../src/hub.ts";
 import { nudgeRoutes, nudgeText } from "../src/nudge.ts";
 import { Pairing } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
@@ -18,7 +19,7 @@ describe("nudge (ADR-0020)", () => {
     if (o.benDeaf === "server") source.users[1]!.deaf = true;
     source.users.push({ ...source.users[0]!, session: 9, name: "Clara", channel: 1, address: "10.0.0.9" });
     source.hashes[9] = C;
-    const pairing = new Pairing(null);
+    const pairing = new Pairing(new MemoryKeys());
     const hub = new Hub({ source, pairing, addressCheck: "off", preview: false });
     await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
     const plugins: Record<number, ReturnType<typeof recorder<BridgeToPlugin>>> = {};
@@ -31,7 +32,7 @@ describe("nudge (ADR-0020)", () => {
     const anna = recorder<BridgeToUi>();
     hub.uiConnected(ben.conn, B);
     hub.uiConnected(anna.conn, A);
-    const cookie = { anna: pairing.redeem(pairing.createCode(A, "Anna"))!, clara: pairing.redeem(pairing.createCode(C, "Clara"))! };
+    const cookie = { anna: (await pairing.redeem(pairing.createCode(A, "Anna")))!, clara: (await pairing.redeem(pairing.createCode(C, "Clara")))! };
     const app = Fastify();
     await app.register(nudgeRoutes, { hub, gate: new Gate({ hub, source, certHashOf: (c) => pairing.certHashOf(c) }) });
     const nudge = (who: keyof typeof cookie | null, session: unknown) =>

@@ -8,6 +8,7 @@ import { Gate } from "../src/access.ts";
 import { equipmentRoutes } from "../src/equipment.ts";
 import { Hub, personIdOf } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { taskEventHandler } from "../src/taskboard/announce.ts";
 import { Tasks } from "../src/taskboard/tasks.ts";
 import { forgottenText, taskText } from "../src/taskboard/notify.ts";
@@ -116,7 +117,7 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
     // Cleo (session 9) sits in the Office with Ben
     source.users.push({ ...source.users[1]!, session: 9, name: "Cleo", channel: 2, recording: false, address: "10.0.0.9" });
     source.hashes[9] = C;
-    const pairing = new Pairing(null);
+    const pairing = new Pairing(new MemoryKeys());
     let hub: Hub;
     let poller: FakeLive;
     const equipment = fakeEquipments(source, { poll: () => poller.poll(), get state() { return poller.state; } });
@@ -138,7 +139,7 @@ describe("REST /api/equipment and /api/taskboard (#29)", () => {
       await hub.pluginConnected(plugins[hash].conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session, certHash: hash, pluginVersion: "0", paired: true, locale }));
     }
     await poller.poll();
-    const cookie = Object.fromEntries([A, B, C].map((h, i) => [h, pairing.redeem(pairing.createCode(h, ["Anna", "Ben", "Cleo"][i]!))!]));
+    const cookie = Object.fromEntries(await Promise.all([A, B, C].map(async (h, i) => [h, (await pairing.redeem(pairing.createCode(h, ["Anna", "Ben", "Cleo"][i]!)))!] as const)));
     const uis = Object.fromEntries([A, B, C].map((h) => [h, recorder<BridgeToUi>()]));
     for (const h of [A, B, C]) hub.uiConnected(uis[h]!.conn, h);
     const gate = new Gate({ hub, source, certHashOf: (c) => pairing.certHashOf(c) });

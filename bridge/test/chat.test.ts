@@ -4,6 +4,7 @@ import type { BridgeToPlugin, BridgeToUi, Snapshot, ChatMessage } from "@ruumble
 import { Gate } from "../src/access.ts";
 import { Hub, personIdOf } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { chatRoutes, chatText } from "../src/chat.ts";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
@@ -16,7 +17,7 @@ describe("direct chat (ADR-0021)", () => {
     const source = new FakeSource();
     source.users.push({ ...source.users[0]!, session: 9, name: "Clara", channel: 2, address: "10.0.0.9" });
     source.hashes[9] = C;
-    const pairing = new Pairing(null);
+    const pairing = new Pairing(new MemoryKeys());
     const hub = new Hub({ source, pairing, addressCheck: "off", preview: false });
     await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
     const plugins: Record<number, ReturnType<typeof recorder<BridgeToPlugin>>> = {};
@@ -29,7 +30,7 @@ describe("direct chat (ADR-0021)", () => {
     hub.uiConnected(uis.anna2.conn, A);
     hub.uiConnected(uis.ben.conn, B);
     hub.uiConnected(uis.clara.conn, C);
-    const cookie = { anna: pairing.redeem(pairing.createCode(A, "Anna"))!, clara: pairing.redeem(pairing.createCode(C, "Clara"))! };
+    const cookie = { anna: (await pairing.redeem(pairing.createCode(A, "Anna")))!, clara: (await pairing.redeem(pairing.createCode(C, "Clara")))! };
     const app = Fastify();
     await app.register(chatRoutes, { hub, gate: new Gate({ hub, source, certHashOf: (c) => pairing.certHashOf(c) }), now: () => 1_000, ...o });
     const send = (who: keyof typeof cookie | null, payload: unknown) =>

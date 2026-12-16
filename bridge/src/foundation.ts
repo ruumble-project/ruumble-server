@@ -9,6 +9,7 @@ import { Http2SessionManager, createConnectTransport } from "@connectrpc/connect
 import type { Channel, Equipment, User, UserStatus } from "@ruumble/protocol";
 import { LiveService, type Snapshot } from "./gen/ruumble/foundation/v1/live_pb.js";
 import type { BoardEvent as FoundationBoardEvent } from "./gen/ruumble/foundation/v1/board_pb.js";
+import type { DeviceKey as FoundationKey } from "./gen/ruumble/foundation/v1/pairing_pb.js";
 import type { TaskEvent as FoundationTaskEvent, TaskRequest as FoundationTaskRequest } from "./gen/ruumble/foundation/v1/taskboard_pb.js";
 import { equipmentOf } from "./equipment.ts";
 import { statusOf } from "./status.ts";
@@ -34,6 +35,8 @@ export interface ServerState {
   equipment: Record<string, Equipment>;
   /** every task board request, oldest first, as the foundation keeps them (taskboard/tasks.ts reads them) */
   taskRequests: FoundationTaskRequest[];
+  /** every key of a paired browser, by the SHA-256 of its token (pairing.ts reads them) */
+  keys: FoundationKey[];
 }
 
 /** What the rest of the service asks about sessions; answered from the latest snapshot. */
@@ -114,6 +117,7 @@ export function stateOf(snap: Snapshot): ServerState {
     care,
     statuses,
     taskRequests: snap.taskRequests,
+    keys: snap.keys,
     equipment: Object.fromEntries(snap.equipment.flatMap((c) => {
       const e = equipmentOf(c.equipment);
       return e ? [[String(c.channelId), e]] : [];

@@ -4,6 +4,7 @@ import { TUBE_LIMITS, type BridgeToPlugin, type BridgeToUi, type Parcel } from "
 import { Gate } from "../src/access.ts";
 import { Hub, personIdOf } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { attachmentHeader, cleanName, Throttle, TubeMail, tubeRoutes, tubeText } from "../src/tube.ts";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
@@ -20,7 +21,7 @@ describe("tube mail (ADR-0022)", () => {
     const source = new FakeSource();
     source.users.push({ ...source.users[0]!, session: 9, name: "Clara", channel: 2, address: "10.0.0.9" });
     source.hashes[9] = C;
-    const pairing = new Pairing(null);
+    const pairing = new Pairing(new MemoryKeys());
     const hub = new Hub({ source, pairing, addressCheck: "off", preview: false });
     await new FakeLive(source, { onChange: (s) => hub.setState(s) }).poll();
     const plugins: Record<number, ReturnType<typeof recorder<BridgeToPlugin>>> = {};
@@ -39,9 +40,9 @@ describe("tube mail (ADR-0022)", () => {
     };
     const hold = (ids: string[], tab: "anna" | "anna2" = "anna") => tabs[tab].onMessage(JSON.stringify({ v: 1, type: "parcels-held", ids }));
     const cookie = {
-      anna: pairing.redeem(pairing.createCode(A, "Anna"))!,
-      ben: pairing.redeem(pairing.createCode(B, "Ben"))!,
-      clara: pairing.redeem(pairing.createCode(C, "Clara"))!,
+      anna: (await pairing.redeem(pairing.createCode(A, "Anna")))!,
+      ben: (await pairing.redeem(pairing.createCode(B, "Ben")))!,
+      clara: (await pairing.redeem(pairing.createCode(C, "Clara")))!,
     };
     const app = Fastify();
     await app.register(tubeRoutes, { mail, gate: new Gate({ hub, source, certHashOf: (c) => pairing.certHashOf(c) }) });

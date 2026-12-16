@@ -18,6 +18,7 @@ import { StoreBoard } from "./support/storeBoard.ts";
 import { BoardStore, MIGRATIONS } from "./support/boardStore.ts";
 import { Hub } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -96,7 +97,7 @@ describe("REST /api/board", () => {
     source.users[1]!.channel = 2;
     source.admins.add(8);
     const { store } = tempStore();
-    const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "http://r", addressCheck: "off", preview: false });
+    const hub = new Hub({ source, pairing: new Pairing(new MemoryKeys()), publicUrl: "http://r", addressCheck: "off", preview: false });
     const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     const plugins = { anna: recorder<BridgeToPlugin>(), ben: recorder<BridgeToPlugin>() };
@@ -418,7 +419,7 @@ describe("REST /api/care (ADR-0014)", () => {
     source.admins.add(8);
     const clock = { now: 1_000 * DAY };
     const { store } = tempStore({ orphanMinutes: 0, now: () => clock.now });
-    const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "http://r", addressCheck: "off", preview: false });
+    const hub = new Hub({ source, pairing: new Pairing(new MemoryKeys()), publicUrl: "http://r", addressCheck: "off", preview: false });
     const poller = new FakeLive(source, { onChange: (s) => { store.syncChannels(s.channels); hub.setState(s); } });
     await poller.poll();
     const plugins = { anna: recorder<BridgeToPlugin>(), ben: recorder<BridgeToPlugin>() };
@@ -661,7 +662,7 @@ describe("REST /api/maintenance (ADR-0016)", () => {
     source.users[0]!.channel = 2;
     source.admins.add(8);
     const { store } = tempStore();
-    const hub = new Hub({ source, pairing: new Pairing(null), publicUrl: "http://r", addressCheck: "off", preview: false });
+    const hub = new Hub({ source, pairing: new Pairing(new MemoryKeys()), publicUrl: "http://r", addressCheck: "off", preview: false });
     const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     for (const [session, hash] of [[7, A], [8, B]] as const) {

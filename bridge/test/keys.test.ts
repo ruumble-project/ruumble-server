@@ -5,6 +5,7 @@ import { Gate } from "../src/access.ts";
 import { Hub } from "../src/hub.ts";
 import { keyRoutes } from "../src/keys.ts";
 import { Pairing, deviceLabel } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
 
 const A = "a".repeat(40), B = "b".repeat(40);
@@ -21,23 +22,29 @@ describe("Pairing: keys (ADR-0015)", () => {
     expect(deviceLabel(undefined)).toBe("");
   });
 
-  it("keys per person, last used at most hourly, the device learned on first use, revoke by id", () => {
-    const p = new Pairing(null);
-    const t1 = p.redeem(p.createCode(A, "Anna", 0), 0, FIREFOX)!;
-    const t2 = p.redeem(p.createCode(A, "Anna B.", 1000), 1000)!;
-    p.redeem(p.createCode(B, "Ben", 0), 0, CHROME_WIN);
+  it("keys per person, last used at most hourly, the device learned on first use, revoke by id", async () => {
+    let clock = 0;
+    const p = new Pairing(new MemoryKeys(() => clock));
+    const t1 = (await p.redeem(p.createCode(A, "Anna", 0), 0, FIREFOX))!;
+    clock = 1000;
+    const t2 = (await p.redeem(p.createCode(A, "Anna B.", 1000), 1000))!;
+    clock = 0;
+    await p.redeem(p.createCode(B, "Ben", 0), 0, CHROME_WIN);
     const id1 = p.keyIdOf(t1)!;
     expect(id1).toMatch(/^[0-9a-f]{16}$/);
     const anna = p.keys(id1).find((h) => h.certHash === A)!;
     expect(anna.name).toBe("Anna B."); // the name at the latest pairing
     expect(anna.keys.map((k) => [k.device, k.created, k.current])).toEqual([["", 1000, false], ["Firefox on Linux", 0, true]]);
-    p.touch(t2, CHROME_WIN, 2000); // device learned, last used not yet stale
-    p.touch(t1, CHROME_WIN, 2 * 60 * 60_000); // device kept, last used updated
+    clock = 2000;
+    await p.touch(t2, CHROME_WIN); // device learned, last used not yet stale
+    clock = 2 * 60 * 60_000;
+    await p.touch(t1, CHROME_WIN); // device kept, last used updated
     const keys = p.keys().find((h) => h.certHash === A)!.keys;
     expect(keys.map((k) => [k.device, k.lastUsed])).toEqual([["Chrome on Windows", 1000], ["Firefox on Linux", 2 * 60 * 60_000]]);
-    expect(p.revokeKey(id1)).toBe(A);
+    expect(await p.revokeKey(id1, { certHash: B, session: 8 })).toBe("forbidden");
+    expect(await p.revokeKey(id1, { certHash: A, session: 0 })).toMatchObject({ certHash: A });
     expect(p.certHashOf(t1)).toBeNull();
-    expect(p.revokeKey(id1)).toBeNull();
+    expect(await p.revokeKey(id1, { certHash: A, session: 0 })).toBe("not-found");
     expect(p.keyIdOf("nope")).toBeNull();
   });
 });
@@ -46,16 +53,18 @@ describe("REST /api/keys (ADR-0015)", () => {
   async function setup() {
     const source = new FakeSource();
     source.admins.add(8); // Ben may tend the building
-    const pairing = new Pairing(null);
+    const keys = new MemoryKeys();
+    keys.admins.add(B); // the foundation's check of the same
+    const pairing = new Pairing(keys);
     const hub = new Hub({ source, pairing, publicUrl: "http://r", addressCheck: "off", preview: false });
     const poller = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await poller.poll();
     for (const [session, hash] of [[7, A], [8, B]] as const) {
       await hub.pluginConnected(recorder<BridgeToPlugin>().conn, "x").onMessage(JSON.stringify({ v: 1, type: "hello", session, certHash: hash, pluginVersion: "0", paired: true }));
     }
-    const anna = pairing.redeem(pairing.createCode(A, "Anna"), Date.now(), FIREFOX)!;
-    const annaPhone = pairing.redeem(pairing.createCode(A, "Anna"))!;
-    const ben = pairing.redeem(pairing.createCode(B, "Ben"))!;
+    const anna = (await pairing.redeem(pairing.createCode(A, "Anna"), Date.now(), FIREFOX))!;
+    const annaPhone = (await pairing.redeem(pairing.createCode(A, "Anna")))!;
+    const ben = (await pairing.redeem(pairing.createCode(B, "Ben")))!;
     const cleared: string[] = [];
     const app = Fastify();
     await app.register(keyRoutes, {
@@ -94,5 +103,17 @@ describe("REST /api/keys (ADR-0015)", () => {
     expect(pairing.certHashOf(tokens.anna)).toBeNull();
     expect((await del(benKey, tokens.ben)).statusCode).toBe(204);
     expect(cleared).toEqual(["cleared"]);
+  });
+
+  it("a key gone from the snapshot (revoked through another node) makes its web UIs unpaired", async () => {
+    const { pairing, hub, tokens } = await setup();
+    const phone = recorder<BridgeToUi>();
+    const desk = recorder<BridgeToUi>();
+    hub.uiConnected(phone.conn, A, pairing.keyIdOf(tokens.annaPhone));
+    hub.uiConnected(desk.conn, A, pairing.keyIdOf(tokens.anna));
+    await pairing.revoke(tokens.annaPhone);
+    hub.keysPresent(pairing.keyIds());
+    expect(phone.closed).toEqual({ code: 4401, reason: "not-paired" });
+    expect(desk.closed).toBeNull();
   });
 });

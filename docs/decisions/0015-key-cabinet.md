@@ -25,4 +25,5 @@ Every paired browser holds a long-lived device token (ADR-0004, ADR-0012). Until
 - Revoking all keys of a user does not change the plugin's `pairedWith`, so the plugin does not open a pairing link again by itself; pairing with a code works as usual.
 
 ## Current state (code)
+- (2026-12-16, branch `foundation-api`, site office ADR-0038) The keys are kept by the foundation (`PairingService`), not in `tokens.json`: its snapshot carries every key, so a key revoked through any node closes the web UIs using it, and the foundation checks again who may revoke someone else's key. `tokens.json` is taken over once and renamed `tokens.json.imported`.
 - (2026-10-03, [ADR-0016](0016-building-maintenance.md)) The key no longer hangs at the entrance. Everyone opens their own keys from the user menu ("My keys"); admins see everyone else's keys in the building maintenance (the wrench at the entrance), section "Access". The API is unchanged.

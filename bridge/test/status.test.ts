@@ -6,6 +6,7 @@ import type { BridgeToPlugin, BridgeToUi, Snapshot, StatusView } from "@ruumble/
 import { Gate } from "../src/access.ts";
 import { Hub } from "../src/hub.ts";
 import { Pairing } from "../src/pairing.ts";
+import { MemoryKeys } from "./support/memoryKeys.ts";
 import { FoundationStatuses, normalizeStatus, statusRoutes, type Statuses } from "../src/status.ts";
 import { StatusService, StatusViewSchema } from "../src/gen/ruumble/foundation/v1/status_pb.js";
 import { FakeLive, FakeSource, recorder } from "./fake.ts";
@@ -41,7 +42,7 @@ class FakeStatuses implements Statuses {
 describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
   async function setup() {
     const source = new FakeSource();
-    const pairing = new Pairing(null);
+    const pairing = new Pairing(new MemoryKeys());
     const hub = new Hub({ source, pairing, publicUrl: "http://r", addressCheck: "off", preview: false });
     const live = new FakeLive(source, { onChange: (s) => hub.setState(s) });
     await live.poll();
@@ -55,7 +56,7 @@ describe("REST /api/status and the snapshot (B, ADR-0018)", () => {
         }),
       ),
     );
-    const anna = pairing.redeem(pairing.createCode(A, "Anna"))!;
+    const anna = (await pairing.redeem(pairing.createCode(A, "Anna")))!;
     const app = Fastify();
     await app.register(statusRoutes, { statuses, gate: new Gate({ hub, source, certHashOf: (cookie) => pairing.certHashOf(cookie) }), writesPerMinute: 3 });
     const ben = recorder<BridgeToUi>();

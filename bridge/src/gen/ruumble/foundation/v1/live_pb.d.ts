@@ -11,6 +11,7 @@ import type { Actor, Position } from "./common_pb.js";
 import type { BoardEvent } from "./board_pb.js";
 import type { TaskEvent, TaskRequest } from "./taskboard_pb.js";
 import type { ChannelEquipment } from "./equipment_pb.js";
+import type { DeviceKey } from "./pairing_pb.js";
 import type { UserStatus } from "./status_pb.js";
 
 /**
@@ -128,6 +129,13 @@ export declare type Snapshot = Message<"ruumble.foundation.v1.Snapshot"> & {
    * @generated from field: repeated ruumble.foundation.v1.TaskRequest task_requests = 5;
    */
   taskRequests: TaskRequest[];
+
+  /**
+   * Every key of a paired browser (PairingService), oldest first.
+   *
+   * @generated from field: repeated ruumble.foundation.v1.DeviceKey keys = 6;
+   */
+  keys: DeviceKey[];
 };
 
 /**
