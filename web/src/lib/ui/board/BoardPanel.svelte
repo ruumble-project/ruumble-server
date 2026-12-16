@@ -149,7 +149,7 @@
   }
 </script>
 
-<aside id="board-panel" class="board" class:floating={app.boardFloating} class:left={app.boardFloating && app.boardSide === "left"} aria-label={t().board.title} {ondragenter} {ondragover} {ondragleave} {ondrop}>
+<aside id="board-panel" class="board" aria-label={t().board.title} {ondragenter} {ondragover} {ondragleave} {ondrop}>
   {#if dragDepth > 0}<div class="drop" aria-hidden="true">{t().board.dropHere}</div>{/if}
   <!-- one slim row: search, filter, view, close. The heading only for screen readers: the room is the user's own -->
   <header>
@@ -266,15 +266,8 @@
 
 <style>
   /* its own tint (light: lightly blue), so the board stands out from the floor plan; cards and fields on it in --color-card */
-  .board { --board-bg: var(--color-board); --color-paper: var(--color-card); position: relative; flex-shrink: 0;
-    /* as wide as Ruumble in a box (tokens.css) */
-    width: var(--board-width); display: flex; flex-direction: column; background: var(--board-bg); min-height: 0; }
-  /* floating over the floor plan, framed by a wall like a room */
-  .board.floating {
-    position: absolute; z-index: 4; top: var(--wall); bottom: var(--wall); right: var(--wall);
-    box-shadow: 0 0 0 var(--wall) var(--color-wall), 0 12px 32px rgb(0 20 45 / 0.35);
-  }
-  .board.floating.left { right: auto; left: var(--wall); }
+  /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
+  .board { --board-bg: var(--color-board); --color-paper: var(--color-card); position: relative; display: flex; flex-direction: column; background: var(--board-bg); min-height: 0; }
   header { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .title { flex: 1; font-weight: 700; }

@@ -81,6 +81,9 @@ const CUE_MS = 4000;
 /** per room: creation time of the newest post the user has seen on its board (only in this browser) */
 const SEEN_KEY = "ruumble.boardSeen";
 /** view of the board, only in this browser: floating over the floor plan instead of its own column; compact posts */
+/** the tabs of the sidebar, in their order at the building's outer wall */
+export type SidebarTab = "board" | "tasks" | "box";
+
 const FLOATING_KEY = "ruumble.boardFloating";
 const COMPACT_KEY = "ruumble.boardCompact";
 
@@ -146,7 +149,8 @@ export class RuumbleState {
   returnChannel = $state<number | null>(null);
   /** the dialog for the notices of this browser (ADR-0023) */
   noticesOpen = $state(false);
-  /** the board floats over the floor plan (remembered per browser); its side is chosen by the floor plan (model/float.ts) */
+  /** the sidebar (board, task board, Ruumble in a box) floats over the floor plan (remembered per browser); its side,
+   *  with the row of tabs at the building's outer wall, is chosen by the floor plan (model/float.ts) */
   boardFloating = $state(readFlag(FLOATING_KEY));
   boardSide = $state<BoardSide>("right");
   /** compact posts: one line each, attachments and code as small placeholders (remembered per browser) */
@@ -213,6 +217,10 @@ export class RuumbleState {
         if (!seen || !this.notices.foreground()) this.notices.notify("message", name, text);
       },
       room: () => this.desk.available,
+      opened: () => {
+        this.boardOpen = false;
+        this.taskboard.close();
+      },
     });
     this.desk.onListenRefused = (channel, reason) => {
       const name = this.snapshot?.channels.find((c) => c.id === channel)?.name ?? "";
@@ -382,7 +390,8 @@ export class RuumbleState {
   toggleBoard(): void {
     this.boardOpen = !this.boardOpen;
     if (this.boardOpen) {
-      this.taskboard.close(); // one sidebar at a time
+      this.taskboard.close(); // one tab of the sidebar at a time
+      this.chat.closePanel();
       const b = this.board;
       const seenAt = b && b.channelId === this.me?.channel ? this.boardSeen[String(b.channelId)] : undefined;
       this.boardRevealed = b && seenAt !== undefined ? unseenPosts(b.posts, seenAt).map((p) => p.id) : [];
@@ -398,8 +407,25 @@ export class RuumbleState {
   /** the sidebar of a task board (#29), in place of the board; a second click closes it */
   toggleTaskBoard(channelId: number): void {
     if (this.taskboard.channelId === channelId) return this.taskboard.close();
-    this.boardOpen = false; // one sidebar at a time
+    this.boardOpen = false; // one tab of the sidebar at a time
+    this.chat.closePanel();
     void this.taskboard.open(channelId);
+  }
+
+  /** the tab of the sidebar in view (board, task board, Ruumble in a box); null while it is closed */
+  get sidebarTab(): SidebarTab | null {
+    if (this.taskboard.channelId !== null && !this.readonly) return "tasks";
+    if (this.boardOpen && !this.readonly) return "board";
+    if (this.chat.panel === "open" && (this.me || this.desk.available)) return "box";
+    return null;
+  }
+
+  /** a tab of the sidebar clicked: the one in view closes the sidebar, another one comes to the front */
+  showTab(tab: SidebarTab): void {
+    if (tab === "board") this.toggleBoard();
+    else if (tab === "box") this.chat.toggle();
+    else if (this.sidebarTab === "tasks") this.taskboard.close();
+    else this.toggleOwnTaskBoard();
   }
 
   /** the channel of the own place when it has a task board (a room or a corridor), for the H key (#29); else null */

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // the sidebar of a task board (#29), in the place of the board: on top asking in one line (with chips and @ for a
+  // the task board (#29) as a tab of the sidebar: on top asking in one line (with chips and @ for a
   // particular person; only from inside the room), below the three lanes of the board as sections.
   import X from "@lucide/svelte/icons/x";
   import { TASK_LIMITS, type TaskPerson, type TaskRequest } from "@ruumble/protocol";
@@ -91,7 +91,7 @@
   }
 </script>
 
-<aside id="taskboard-panel" class="panel" class:floating={app.boardFloating} class:left={app.boardFloating && app.boardSide === "left"} aria-label={tb.of(room)}>
+<aside id="taskboard-panel" class="panel" aria-label={tb.of(room)}>
   <header>
     {#if summary}<TaskBoardGraphic look={boardLook(summary, board.view?.equipment.waveMinutes ?? 30, now)} open={summary.open} helping={summary.helping.length} fresh={flagIsNew(summary, now)} width={30} />{/if}
     <h2>{tb.of(room)}</h2>
@@ -170,15 +170,8 @@
 {#if board.thanking}<ThanksDialog {app} request={board.thanking} />{/if}
 
 <style>
-  .panel {
-    --color-paper: var(--color-card); position: relative; flex-shrink: 0; width: var(--board-width); display: flex; flex-direction: column;
-    min-height: 0; background: var(--color-board);
-  }
-  .panel.floating {
-    position: absolute; z-index: 4; top: var(--wall); bottom: var(--wall); right: var(--wall);
-    box-shadow: 0 0 0 var(--wall) var(--color-wall), 0 12px 32px rgb(0 20 45 / 0.35);
-  }
-  .panel.floating.left { right: auto; left: var(--wall); }
+  /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
+  .panel { --color-paper: var(--color-card); position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--color-board); }
   header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
   h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tool { width: 36px; height: 36px; border: 1px solid var(--color-blue-300); border-radius: var(--radius-md); background: var(--color-paper); color: var(--color-ink); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }

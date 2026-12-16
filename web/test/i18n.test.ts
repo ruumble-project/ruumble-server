@@ -75,6 +75,13 @@ describe("UI language", () => {
     expect([en.board.showUnseen(2), en.board.newAbove(1)]).toEqual(["Show board – 2 new posts", "1 new post"]);
   });
 
+  it("tabs of the sidebar: what waits on them, none, one or more", () => {
+    expect([0, 1, 3].map((n) => de.sidebar.board(n))).toEqual(["Pinnwand", "Pinnwand, 1 neuer Beitrag", "Pinnwand, 3 neue Beiträge"]);
+    expect([0, 1, 2].map((n) => de.sidebar.tasks(n))).toEqual(["Aufgabentafel", "Aufgabentafel, 1 offene Bitte", "Aufgabentafel, 2 offene Bitten"]);
+    expect([0, 1, 3].map((n) => en.sidebar.board(n))).toEqual(["Board", "Board, 1 new post", "Board, 3 new posts"]);
+    expect([0, 1, 2].map((n) => en.sidebar.tasks(n))).toEqual(["Task board", "Task board, 1 open request", "Task board, 2 open requests"]);
+  });
+
   it("English ordinals and plurals", () => {
     expect(countText(0)).toBe("free");
     expect(countText(3)).toBe("3 people");

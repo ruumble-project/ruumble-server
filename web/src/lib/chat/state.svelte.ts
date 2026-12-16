@@ -33,6 +33,8 @@ export interface ChatHost {
   arrived(name: string, seen: boolean, text: string): void;
   /** the room tab is there: Ruumble Client's desk (Mumble's log and channel chat) */
   room?(): boolean;
+  /** the window opens: it shares the sidebar with the board and the task board, which close */
+  opened?(): void;
 }
 
 /** plain text for a message that did not go out */
@@ -148,7 +150,7 @@ export class ChatState {
   open(person: string, name: string): void {
     this.update(openConversation(this.book, person, name, Date.now()));
     this.active = person;
-    this.panel = "open";
+    this.openPanel();
     if (this.toast?.person === person) this.dismissToast();
     this.focusOn("composer");
   }
@@ -192,10 +194,15 @@ export class ChatState {
 
   /** open again where one left off: the last tab in view, else the room tab, else the first person */
   private reopen(): void {
-    this.panel = "open";
+    this.openPanel();
     if (!this.active || !this.order.includes(this.active)) this.active = this.order[0] ?? null;
     if (this.active) this.update(markRead(this.book, this.active)); // the room tab: no conversation, nothing changes
     this.focusOn("tab");
+  }
+
+  private openPanel(): void {
+    if (this.panel !== "open") this.host.opened?.();
+    this.panel = "open";
   }
 
   private hasRoom(): boolean {

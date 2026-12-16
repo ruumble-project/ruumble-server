@@ -156,57 +156,24 @@ test.describe("Ruumble in a box", () => {
     await expect(panel.getByRole("searchbox", { name: "Search the log" })).toHaveValue("");
   });
 
-  test("the box keeps clear of the own room and the floating board", async ({ page }) => {
-    await page.getByRole("button", { name: /^Ruumble in a box/ }).click();
+  test("the box is a tab of the sidebar: the board takes turns with it in the same place", async ({ page }) => {
     const box = page.getByRole("region", { name: "Ruumble in a box" });
-    const plan = (await page.locator(".floorplan").boundingBox())!;
-    // Anna is in "Let's talk", in the top row: the box stays at the bottom
-    await expect.poll(async () => { const b = (await box.boundingBox())!; return b.y + b.height; }).toBeGreaterThan(plan.y + plan.height - 20);
-    await page.locator(".floorplan").getByRole("button", { name: /^Ben's office/ }).dblclick();
-    await expect(page.getByRole("button", { name: /^You are here: Ben's office/ })).toBeVisible();
-    // now in the bottom row: the box moves to the top, below the top bar
-    await expect.poll(async () => (await box.boundingBox())!.y).toBeLessThan(plan.y + 20);
-    await expect.poll(async () => (await box.boundingBox())!.y).toBeGreaterThanOrEqual(plan.y - 10); // 5 px past the wall, after its animation
-    expect((await box.boundingBox())!.x).toBeLessThan(plan.x + 20);
-    // own room at the bottom right, floating board on the left: the box goes to the top right
-    await page.getByRole("button", { name: "Show board" }).click();
-    const boardPanel = page.getByRole("complementary", { name: "Board" });
-    await boardPanel.getByRole("button", { name: "View" }).click();
-    await boardPanel.getByRole("menuitemradio", { name: "Floating" }).click();
-    await page.keyboard.press("Escape");
-    await page.locator(".floorplan").getByRole("button", { name: /^Clara's office/ }).dispatchEvent("dblclick");
-    await expect(boardPanel).toHaveClass(/left/);
-    if (!(await box.isVisible())) await page.getByRole("button", { name: "Ruumble in a box", exact: true }).click();
-    await expect.poll(async () => { const b = (await box.boundingBox())!; return b.x + b.width; }).toBeGreaterThan(plan.x + plan.width - 20);
-    await expect.poll(async () => (await box.boundingBox())!.y).toBeLessThan(plan.y + 20);
-    // the board hidden: the box stays where it is, on the other side of where the board would be
-    await boardPanel.getByRole("button", { name: "Hide board" }).click();
-    await expect(boardPanel).toHaveCount(0);
-    await expect(box).toHaveClass(/right/);
-  });
-
-  test("the box covers the other row and the corridor, stops short of the own row and floats 5 px past the plan's wall", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.getByRole("button", { name: /^Ruumble in a box/ }).click();
-    const box = page.getByRole("region", { name: "Ruumble in a box" });
-    const rect = (sel: string) => page.locator(sel).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
-    const edges = async () => { const b = (await box.boundingBox())!; return { top: b.y, bottom: b.y + b.height }; };
-    // 5 px past the floor plan's outer wall (its outer edge: 32 px from the left, 24 px from the bottom)
-    const outer = (await box.boundingBox())!;
-    expect(outer.x).toBeCloseTo(27, 0);
-    await expect.poll(async () => Math.round(page.viewportSize()!.height - (await edges()).bottom)).toBe(19);
-    // in "Let's talk" (top row): from the bottom up to 16 px short of the corridor's top, never into the own row
-    const corridor = await rect(".floorplan .wrap-corridor");
-    await expect.poll(async () => Math.abs((await edges()).top - (corridor.top + 16))).toBeLessThan(3);
-    // in "Ben's office" (bottom row): from the top down to the corridor's bottom
-    await page.locator(".floorplan").getByRole("button", { name: /^Ben's office/ }).dblclick();
-    await expect(page.getByRole("button", { name: /^You are here: Ben's office/ })).toBeVisible();
-    await expect.poll(async () => Math.abs((await edges()).bottom - (corridor.bottom - 16))).toBeLessThan(3);
-    // in the corridor: only the bottom row
-    await page.locator(".floorplan .room.corridor").dblclick({ position: { x: 600, y: 30 } });
-    await expect(page.getByRole("button", { name: /^You are here: Corridor/ })).toBeVisible();
-    const bottomRow = await rect(".floorplan .row.bottom");
-    await expect.poll(async () => Math.abs((await edges()).top - (bottomRow.top + 16))).toBeLessThan(3);
+    const board = page.getByRole("complementary", { name: "Board" });
+    const tab = page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: /^Ruumble in a box/ });
+    await tab.click();
+    await expect(box).toBeVisible();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+    const place = (await box.boundingBox())!;
+    await page.keyboard.press("b");
+    await expect(box).toHaveCount(0);
+    await expect(board).toBeVisible();
+    expect((await board.boundingBox())!.x).toBeCloseTo(place.x, 0); // the same place
+    await page.keyboard.press("t");
+    await expect(board).toHaveCount(0);
+    await expect(box).toBeVisible();
+    await tab.click(); // the tab in view closes the sidebar, its tabs stay
+    await expect(box).toHaveCount(0);
+    await expect(tab).toHaveAttribute("aria-pressed", "false");
   });
 
   test("the chat input sends to the own room", async ({ page }) => {

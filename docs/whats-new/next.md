@@ -10,3 +10,11 @@
 -->
 
 Changes marked ![server update](https://img.shields.io/badge/-server%20update-e67e22) reach you once the Ruumble server you use is updated.
+
+## Better
+
+### One sidebar for the board, the task board and Ruumble in a box ![server update](https://img.shields.io/badge/-server%20update-e67e22)
+
+The board, the task board and Ruumble in a box now share one place beside the floor plan. Three slim tabs sit in the building's outer wall: **Board**, **Tasks** and **Box**. They are always there and show what is waiting: new posts, open requests in your room, unread messages. Click a tab to open it, click it again to close the sidebar. B, H and T still work the same way.
+
+Ruumble in a box now uses the full height and no longer floats over your rooms, and its button in the top bar is gone. "Floating" in the board's View menu now applies to the whole sidebar.

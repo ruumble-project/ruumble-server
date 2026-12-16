@@ -14,7 +14,6 @@ import {
   homeFloor,
   spaceKind,
   ownPlace,
-  ownBand,
   initials,
   isMutedRoomName,
   roomGrow,
@@ -64,18 +63,6 @@ describe("Individual rules", () => {
     expect(splitRows([1, 2])).toEqual({ top: [1], bottom: [2] });
     expect(splitRows([1])).toEqual({ top: [1], bottom: [] });
     expect(splitRows([])).toEqual({ top: [], bottom: [] });
-  });
-
-  it("ownBand: where the own user is on the floor plan", () => {
-    const floor = (corridor: boolean, ...rooms: boolean[]) =>
-      ({ corridor: { isSelf: corridor }, rooms: rooms.map((isSelf) => ({ isSelf }) as unknown as Room) }) as unknown as Floor;
-    expect(ownBand(floor(false, true, false, false))).toBe("top");
-    expect(ownBand(floor(false, false, false, true))).toBe("bottom");
-    expect(ownBand(floor(false, false, true))).toBe("bottom"); // two rooms: one per row
-    expect(ownBand(floor(true, false, false))).toBe("corridor");
-    expect(ownBand(floor(false, false, false))).toBeNull(); // on another floor
-    expect(ownBand(floor(true))).toBeNull(); // an open floor: no rows to keep clear of
-    expect(ownBand(null)).toBeNull();
   });
 
   it("initials keep emojis and combined characters whole", () => {

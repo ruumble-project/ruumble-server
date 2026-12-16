@@ -6,6 +6,10 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ## [Unreleased]
 
+### Changed
+
+- **One sidebar:** the board, the task board and Ruumble in a box share one place beside the floor plan. Narrow tabs in the building's outer wall ("Board", "Tasks", "Box") are always there, count what waits on each and open it; B, H and T open their tab, and the same key closes the sidebar again. "Integrated" or "Floating" now applies to the whole sidebar. Ruumble in a box no longer floats on its own and has the full height; its button in the top bar is gone (#37)
+
 ## [0.42.2] - 2026-11-24
 
 ### Changed

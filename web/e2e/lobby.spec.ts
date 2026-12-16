@@ -20,7 +20,7 @@ test.describe("Lobby", () => {
   });
 
   test("a narrow window: the desk goes first, then the clock", async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.setViewportSize({ width: 1130, height: 900 }); // the tabs of the sidebar (#37) take their share of the width
     await page.goto("/?fixture=sample&talking=0");
     await gotoFloor(page, "Lobby: Cafeteria");
     await expect(page.getByRole("img", { name: /^Clock/ })).toBeVisible();

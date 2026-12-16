@@ -14,8 +14,7 @@
   import PairForm from "./lib/ui/PairForm.svelte";
   import PluginHelp from "./lib/ui/PluginHelp.svelte";
   import TopBar from "./lib/ui/TopBar.svelte";
-  import BoardPanel from "./lib/ui/board/BoardPanel.svelte";
-  import TaskPanel from "./lib/ui/taskboard/TaskPanel.svelte";
+  import Sidebar from "./lib/ui/sidebar/Sidebar.svelte";
   import CafeteriaLight from "./lib/ui/cafeteria/CafeteriaLight.svelte";
   import CareDialog from "./lib/ui/CareDialog.svelte";
   import KeysDialog from "./lib/ui/KeysDialog.svelte";
@@ -25,7 +24,6 @@
   import RoomEditDialog from "./lib/ui/RoomEditDialog.svelte";
   import NoticesDialog from "./lib/ui/NoticesDialog.svelte";
   import StatusDialog from "./lib/ui/StatusDialog.svelte";
-  import ChatPanel from "./lib/ui/chat/ChatPanel.svelte";
   import ChatToast from "./lib/ui/chat/ChatToast.svelte";
   import TubeDialog from "./lib/ui/tube/TubeDialog.svelte";
   import KeyDialog from "./lib/ui/desk/KeyDialog.svelte";
@@ -39,28 +37,26 @@
 
   const building = $derived(app.building);
   const floor = $derived(app.floor);
-  // few rooms: the open board gets more width (not when it floats over the floor plan)
-  const fewRooms = $derived(
-    (app.boardOpen || app.taskboard.channelId !== null) && !app.boardFloating && !app.readonly && !!floor && floor.rooms.length > 0 && floor.rooms.length <= FEW_ROOMS,
-  );
+  // few rooms: the open sidebar gets more width (not when it floats over the floor plan)
+  const fewRooms = $derived(app.sidebarTab !== null && !app.boardFloating && !!floor && floor.rooms.length > 0 && floor.rooms.length <= FEW_ROOMS);
 
   // listening in (#19): whatever breaks the rules (another floor, the own room, a closed room) ends at once, also
   // listening Mumble restored on connect or that was started from Mumble's own menu
   $effect(() => app.enforceListening());
   $effect(() => app.reportListening());
 
-  // floating board: on the side where the own room stays fully visible. Measured again when the floor or the people
-  // change, when the window resizes and when the rooms have finished resizing (they animate their width).
+  // floating sidebar: on the side where the own room stays fully visible, its tabs in the outer wall there. Measured
+  // again when the floor or the people change, when the window resizes and when the rooms have finished resizing (they
+  // animate their width). Also while it is closed, so the tabs do not change sides when it opens.
   let plan = $state<HTMLElement | null>(null);
   $effect(() => {
-    // also while the board is hidden: Ruumble in a box docks on the other side of where the board is or would be (#10)
-    if (!plan || !app.boardFloating || app.readonly) return;
-    void [app.floor, app.snapshot, app.boardOpen];
+    if (!plan || !app.boardFloating) return;
+    void [app.floor, app.snapshot, app.sidebarTab];
     const el = plan;
-    /** the board's width, measured from the token while it is hidden */
-    const boardWidth = (): number => {
-      const board = el.querySelector<HTMLElement>("#board-panel");
-      if (board) return board.offsetWidth;
+    /** the pane's width, measured from the token while it is closed */
+    const paneWidth = (): number => {
+      const pane = el.querySelector<HTMLElement>(".sidebar .pane");
+      if (pane) return pane.offsetWidth;
       const probe = document.createElement("div");
       probe.style.cssText = "position: absolute; visibility: hidden; width: var(--board-width)";
       el.append(probe);
@@ -70,9 +66,10 @@
     };
     const measure = () => {
       const room = el.querySelector<HTMLElement>(".floorplan .mine");
-      // the board keeps a wall's width of distance to the room
-      const width = boardWidth() + parseFloat(getComputedStyle(el).paddingLeft);
-      app.boardSide = floatSide(room?.getBoundingClientRect() ?? null, el.getBoundingClientRect(), width);
+      // the pane lies over the floor plan beside the tabs and keeps a wall's width of distance to the room
+      const floorplan = el.querySelector<HTMLElement>(".floorplan") ?? el;
+      const width = paneWidth() + parseFloat(getComputedStyle(el).paddingLeft);
+      app.boardSide = floatSide(room?.getBoundingClientRect() ?? null, floorplan.getBoundingClientRect(), width);
     };
     measure();
     window.addEventListener("resize", measure);
@@ -196,7 +193,8 @@
       {#if !building.cafeteria.locked}<CafeteriaLight cafeteria={building.cafeteria} readonly={app.readonly} floorId={floor?.channelId ?? null} onjoin={() => void app.goVia(0)}
         returnTo={app.returnChannel !== null ? { id: app.returnChannel, name: app.snapshot?.channels.find((c) => c.id === app.returnChannel)?.name ?? "" } : null}
         onreturn={(id) => void app.goVia(id)} />{/if}
-      {#if app.taskboard.channelId !== null && !app.readonly}<TaskPanel {app} />{:else if app.boardOpen && !app.readonly}<BoardPanel {app} />{/if}
+      <!-- board, task board and Ruumble in a box: one pane beside the floor plan, the tabs in the outer wall -->
+      <Sidebar {app} />
     </div>
     {#if app.care}<CareDialog {app} />{/if}
     {#if app.keysOpen}<KeysDialog {app} />{/if}
@@ -210,8 +208,6 @@
       {#if editing}<RoomEditDialog {app} channel={editing} kind={spaceKind(building, editing.id)} />{/if}
     {/if}
     {#if app.overviewOpen && building}<BuildingOverview {app} {building} />{/if}
-    <!-- Ruumble in a box (#10): the room's log inside Ruumble Client, the quiet words wherever one is paired -->
-    {#if app.me || app.desk.available}<ChatPanel {app} />{/if}
     {#if app.me}
       <ChatToast {app} />
       {#if app.tube.panel}<TubePanel {app} />{:else}<TubeToast {app} />{/if}
@@ -241,7 +237,8 @@
   }
 
   /* floor with 1–2 rooms: floor plan and board share the width */
-  .plan.few :global(.floorplan), .plan.few :global(.board), .plan.few :global(#taskboard-panel) { flex: 1 1 0; width: auto; min-width: 340px; }
+  .plan.few :global(.floorplan), .plan.few :global(.sidebar) { flex: 1 1 0; min-width: 340px; }
+  .plan.few :global(.sidebar .pane) { flex: 1; width: auto; }
 
   /* floor plan: walls = 4 px dark blue as gap */
   .app { --plan-min-height: calc(var(--room-min-top) + var(--corridor-height) + var(--room-min-bottom) + 4 * var(--wall)); }
