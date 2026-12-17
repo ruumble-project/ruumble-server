@@ -14,6 +14,7 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 - **Task board kept by the foundation** (operators, branch `foundation-api`): the foundation holds the rules and decides, clears done requests itself, and reports what happens; the service passes it on to the web UIs and the Mumble logs as before, and takes `taskboard.json` over once at start (renamed to `taskboard.json.imported`; people unknown to the pairing stay behind) (site office ADR-0038)
 - **Board, its files and the building settings kept by the foundation** (operators, branch `foundation-api`): posts, reactions, pins, copies and care go through the foundation, which checks who acts, keeps the files by content hash and runs the cleanup; `RETENTION_DAYS`, `BOARD_QUOTA_MB`, `TUBE_MAIL_MBIT` and `node dist/main.mjs backup` are gone (back up the foundation's data directory) (site office ADR-0038)
 - **Keys of paired browsers kept by the foundation** (operators, branch `foundation-api`): pairing, "last used", the new-key notice and revoking go through the foundation's `PairingService`; a key revoked through any node signs its browsers out everywhere. The service takes `tokens.json` over once at start (renamed to `tokens.json.imported`) and asks web UIs to reconnect until it has (site office ADR-0038)
+- **`/healthz` answers 503 outside the majority** (operators, branch `foundation-api`): as when the foundation is out of reach, so a proxy in front of two services sends everyone to the other one (site office ADR-0039)
 
 ## [0.43.0] - 2026-12-16
 

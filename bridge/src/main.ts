@@ -358,8 +358,10 @@ const taskTimer = setInterval(() => {
 }, 5 * 60_000);
 // the board's retention, quota and removed rooms are the foundation leader's (ADR-0038)
 
+// 503 while the foundation is out of reach or outside the majority: a proxy in front of two services then sends
+// everyone to the other one (site office ADR-0039, step 3)
 app.get("/healthz", async (_req, reply) => {
-  return reply.code(connected ? 200 : 503).send({
+  return reply.code(connected && !minority ? 200 : 503).send({
     foundation: connected ? (minority ? "minority" : "ok") : "lost",
     lastSnapshot: lastSnapshot ? new Date(lastSnapshot).toISOString() : null,
     lastError,

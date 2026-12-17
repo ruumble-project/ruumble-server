@@ -2,7 +2,7 @@
 
 [← Setting up Ruumble](../operations.md)
 
-First look: `curl http://<address>:64080/healthz` should show `"ice":"ok"`, and `docker logs ruumble` shows the service's log.
+First look: `curl http://<address>:64080/healthz` should show `"ice":"ok"` (with the foundation, branch `foundation-api`: `"foundation":"ok"`; the answer is 503 while the foundation is out of reach or outside the majority), and `docker logs ruumble` shows the service's log.
 
 | Symptom | Cause and fix |
 |---|---|
