@@ -1,11 +1,10 @@
 <script lang="ts">
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Pin from "@lucide/svelte/icons/pin";
   import Search from "@lucide/svelte/icons/search";
   import FilterMenu from "../FilterMenu.svelte";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import X from "@lucide/svelte/icons/x";
+  import BoardNotes from "./BoardNotes.svelte";
   import type { Post } from "@ruumble/protocol";
   import { untrack } from "svelte";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
@@ -149,11 +148,13 @@
   }
 </script>
 
-<aside id="board-panel" class="board" class:floating={app.boardFloating} class:left={app.boardFloating && app.boardSide === "left"} aria-label={t().board.title} {ondragenter} {ondragover} {ondragleave} {ondrop}>
+<aside id="board-panel" class="board" aria-label={t().board.title} {ondragenter} {ondragover} {ondragleave} {ondrop}>
   {#if dragDepth > 0}<div class="drop" aria-hidden="true">{t().board.dropHere}</div>{/if}
   <!-- one slim row: search, filter, view, close. The heading only for screen readers: the room is the user's own -->
   <header>
     <h2 class="sr-only">{t().board.title}</h2>
+    <!-- the board's symbol top left, as the task board and Ruumble in a box show theirs -->
+    <span class="symbol" aria-hidden="true"><BoardNotes /></span>
     {#if board}
       <label class="search">
         <Search size={16} aria-hidden="true" />
@@ -187,12 +188,6 @@
         </div>
       {/if}
     </div>
-    <button
-      type="button" class="tool" aria-label={t().board.hide} title={t().board.withKey(t().board.hide, SHORTCUT_KEYS.toggleBoard)}
-      aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()} onclick={() => app.closeBoard()}
-    >
-      {#if app.boardFloating && app.boardSide === "left"}<ChevronLeft size={20} />{:else}<ChevronRight size={20} />{/if}
-    </button>
   </header>
   {#if board && narrowed}
     <div class="narrowed" role="status">
@@ -266,16 +261,11 @@
 
 <style>
   /* its own tint (light: lightly blue), so the board stands out from the floor plan; cards and fields on it in --color-card */
-  .board { --board-bg: var(--color-board); --color-paper: var(--color-card); position: relative; flex-shrink: 0;
-    /* as wide as Ruumble in a box (tokens.css) */
-    width: var(--board-width); display: flex; flex-direction: column; background: var(--board-bg); min-height: 0; }
-  /* floating over the floor plan, framed by a wall like a room */
-  .board.floating {
-    position: absolute; z-index: 4; top: var(--wall); bottom: var(--wall); right: var(--wall);
-    box-shadow: 0 0 0 var(--wall) var(--color-wall), 0 12px 32px rgb(0 20 45 / 0.35);
-  }
-  .board.floating.left { right: auto; left: var(--wall); }
-  header { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
+  /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
+  .board { --board-bg: var(--color-board); --color-paper: var(--color-card); position: relative; display: flex; flex-direction: column; background: var(--board-bg); min-height: 0; }
+  header { display: flex; align-items: center; gap: 6px; min-height: var(--pane-head-height); box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
+  .symbol { flex: none; display: flex; margin-right: 2px; }
+  .symbol :global(svg) { width: 32px; height: auto; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .title { flex: 1; font-weight: 700; }
   .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px solid var(--color-blue-300); border-radius: var(--radius-md); background: var(--color-paper); color: var(--color-link); }

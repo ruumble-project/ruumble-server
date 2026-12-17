@@ -24,7 +24,6 @@
   import MapIcon from "@lucide/svelte/icons/map";
   import Menu from "@lucide/svelte/icons/menu";
   import Settings from "@lucide/svelte/icons/settings";
-  import Inbox from "@lucide/svelte/icons/inbox";
   import Ear from "@lucide/svelte/icons/ear";
   import EarOff from "@lucide/svelte/icons/ear-off";
   import ListenVolume from "./listen/ListenVolume.svelte";
@@ -73,7 +72,6 @@
   const muted = $derived(me ? me.selfMute || me.selfDeaf : false);
   const deaf = $derived(me?.selfDeaf ?? false);
   const myStatus = $derived(me?.status ?? null);
-  const unread = $derived(app.chat.unread + app.desk.unread);
   const parcels = $derived(app.tube.waiting);
   const sending = $derived(app.tube.progress);
   const tubeLabel = $derived(
@@ -229,7 +227,7 @@
             <span class="elevator-icon"><ArrowDownUp size={18} /></span>{t().core.elevator}
             <!-- everyone online, opens the building overview: cross-section and directory board (ADR-0019) -->
             <!-- right click in Ruumble Client: Mumble's menu of the whole building (the root channel: add a floor) -->
-            <button type="button" class="overview-link" title={`${t().overview.open} (${SHORTCUT_KEYS.overview.toUpperCase()})`} onclick={() => act(() => app.openOverview())} oncontextmenu={(e) => contextMenu(admin, e, 0)}>
+            <button type="button" class="overview-link" title={t().common.withKey(t().overview.open, SHORTCUT_KEYS.overview)} onclick={() => act(() => app.openOverview())} oncontextmenu={(e) => contextMenu(admin, e, 0)}>
               <span class="online"><span class="dot" aria-hidden="true"></span>{t().header.online(building.online)}</span>
               <Building2 size={15} aria-hidden="true" />
             </button>
@@ -317,8 +315,8 @@
                 <button type="button" class="tile" disabled={!here.space.canTend} title={here.space.canTend ? undefined : t().roomMenu.noPermission} onclick={() => { open = null; void app.openCare({ kind: here.kind, channelId: here.space.channelId }); }}>
                   <span class="tile-icon"><Plant size={18} /></span><span>{here.kind === "room" ? t().roomMenu.roomCare : t().roomMenu.floorCare}</span>
                 </button>
-                <button type="button" class="tile" aria-pressed={app.boardOpen} aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()}
-                  title={`${t().roomMenu.board} (${SHORTCUT_KEYS.toggleBoard.toUpperCase()})`} onclick={() => { open = null; app.toggleBoard(); }}>
+                <button type="button" class="tile" aria-pressed={app.boardOpen} disabled={app.inCafeteria} aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()}
+                  title={t().common.withKey(t().roomMenu.board, SHORTCUT_KEYS.toggleBoard)} onclick={() => { open = null; app.toggleBoard(); }}>
                   <span class="tile-icon"><BoardNotes /></span><span class="tile-label">{t().roomMenu.board}<kbd class="tile-key">{SHORTCUT_KEYS.toggleBoard.toUpperCase()}</kbd></span>
                 </button>
               </div>
@@ -378,16 +376,7 @@
       {/if}
       {#if parcels}<span class="count" aria-hidden="true">{parcels > 99 ? "99+" : parcels}</span>{/if}
     </button>
-    <!-- Ruumble in a box (#10): the room's log and the quiet words in one window; everything unread on it -->
-    <button
-      type="button" class="tool chat" data-chat-button aria-pressed={app.chat.panel === "open"} aria-keyshortcuts={SHORTCUT_KEYS.chat.toUpperCase()}
-      aria-label={unread ? `${t().box.title}, ${t().chat.unread(unread)}` : t().box.title} title={`${t().box.title} (${SHORTCUT_KEYS.chat.toUpperCase()})`}
-      disabled={!me && !app.desk.available} onclick={() => app.chat.toggle()}
-    >
-      <Inbox size={20} />
-      {#if unread}<span class="count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>{/if}
-    </button>
-    <!-- deafen and mute belong together: one joined pair, set apart from tube mail and the direct chat; the microphone
+    <!-- deafen and mute belong together: one joined pair, set apart from tube mail; the microphone
          comes second, so the small tab for the transmit mode next to it stays with it (#9 in ruumble-client) -->
     <div class="audio" role="group" aria-label={t().core.audio}>
     <button type="button" class="tool" aria-pressed={deaf} aria-label={t().core.deaf} title={t().core.deaf} disabled={!me} onclick={() => app.toggleDeaf()}>
@@ -683,7 +672,7 @@
   .tool:hover { background: var(--color-blue-100); }
   .tool[aria-pressed="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-paper); }
   .tool:disabled { opacity: 0.5; cursor: not-allowed; }
-  .chat, .tube { position: relative; }
+  .tube { position: relative; }
   /* own parcels on their way: a ring around the button that fills up */
   .ring { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); transform: rotate(-90deg); pointer-events: none; overflow: visible; }
   .ring circle { fill: none; stroke: var(--color-blue-500); stroke-width: 3; stroke-linecap: round; transition: stroke-dasharray 400ms var(--ease-out); }
@@ -733,12 +722,12 @@
   .audio .tool:hover { background: var(--color-blue-100); }
   .audio .tool[aria-pressed="true"] { background: var(--color-ink); border-color: var(--color-ink); }
   .audio .tool:disabled:hover { background: var(--color-surface); }
-  .chat .count, .tube .count {
+  .tube .count {
     position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; box-sizing: border-box;
     background: var(--color-ink); color: var(--color-paper); box-shadow: 0 0 0 2px var(--color-paper);
     font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
   }
-  .chat[aria-pressed="true"] .count, .tube[aria-pressed="true"] .count { background: var(--color-paper); color: var(--color-ink); box-shadow: 0 0 0 2px var(--color-ink); }
+  .tube[aria-pressed="true"] .count { background: var(--color-paper); color: var(--color-ink); box-shadow: 0 0 0 2px var(--color-ink); }
   .tool:disabled:hover { background: var(--color-paper); }
 
   /* name badge: white card with a yellow band, hanging on a clip */

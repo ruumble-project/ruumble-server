@@ -679,7 +679,8 @@ export class MockAdapter implements MumbleAdapter {
     held: () => {},
     downloadUrl: (ticket) => {
       const parcel = this.parcels.get(ticket);
-      return URL.createObjectURL(new Blob([`${parcel?.name ?? "file"} came by tube mail (mock).\n`], { type: "text/plain" }));
+      // the ticket in the address, as in the service's; Ruumble Client reports it back when the download is over (#38)
+      return `${URL.createObjectURL(new Blob([`${parcel?.name ?? "file"} came by tube mail (mock).\n`], { type: "text/plain" }))}#${ticket}`;
     },
   };
 

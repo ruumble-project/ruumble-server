@@ -1,7 +1,7 @@
 <script lang="ts">
   import DoorOpen from "@lucide/svelte/icons/door-open";
   import Eraser from "@lucide/svelte/icons/eraser";
-  import Inbox from "@lucide/svelte/icons/inbox";
+  import BoxGraphic from "./BoxGraphic.svelte";
   import ScrollText from "@lucide/svelte/icons/scroll-text";
   import Tag from "@lucide/svelte/icons/tag";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
@@ -10,8 +10,7 @@
   import X from "@lucide/svelte/icons/x";
   import { CHAT_LIMITS } from "@ruumble/protocol";
   import { t } from "../../i18n/index.svelte.ts";
-  import { initials, ownBand, ownPlace } from "../../model/building.ts";
-  import { boxHeight } from "../../model/float.ts";
+  import { initials, ownPlace } from "../../model/building.ts";
   import { buildDirectory } from "../../model/overview.ts";
   import { SHORTCUT_KEYS } from "../../shortcuts.ts";
   import type { RuumbleState } from "../../state.svelte.ts";
@@ -23,25 +22,17 @@
   import ReactionPicker from "../board/ReactionPicker.svelte";
   import { REACTION_ICONS } from "../board/reactionIcons.ts";
 
-  // Ruumble in a box (#10): one window over the floor plan for what is said. Inside Ruumble Client its first tab is the
+  // Ruumble in a box (#10): one tab of the sidebar for what is said. Inside Ruumble Client its first tab is the
   // own room (Mumble's log and channel chat, DeskLog), then one tab per person for the direct chat (ADR-0021). The head
   // of a conversation says where the other one is right now (from the snapshot), with the way to go there; below the
-  // messages, the reactions of the board (A1) and the invitation to the own room ("come over"). It docks away from the
-  // own room's row and from the floating board, covers the other row and the corridor but stops short of the own row
-  // (boxHeight), and reaches 5 px past the floor plan's outer wall. Closed,
-  // the button in the top bar counts what is unread, and T brings the window back.
+  // messages, the reactions of the board (A1) and the invitation to the own room ("come over"). Closed, its tab in the
+  // sidebar counts what is unread, and T brings it back.
   let { app }: { app: RuumbleState } = $props();
 
   const chat = $derived(app.chat);
   const onRoom = $derived(chat.room && chat.active === ROOM_TAB);
   const roomName = $derived(app.building && app.snapshot ? (ownPlace(app.building, app.snapshot)?.name ?? "") : "");
   const roomLabel = $derived(roomName ? t().box.roomTab(roomName) : t().box.roomTabPlain);
-  /** where the own user is on the shown floor: the box keeps clear of that row (or the corridor) */
-  const band = $derived(ownBand(app.floor));
-  // at the top when the own room is in the bottom row; at the right when the floating board is, or would be when shown,
-  // on the left (a docked board is always on the right), so the box does not move when the board is hidden
-  const atTop = $derived(band === "bottom");
-  const atRight = $derived(app.boardFloating && !app.readonly && app.boardSide === "left");
   const conversation = $derived(chat.conversation);
   /** everyone in the building with their place, as on the directory board */
   const people = $derived(
@@ -60,41 +51,6 @@
 
   let picker = $state<string | null>(null);
   let panel = $state<HTMLElement | null>(null);
-  /** the measured height (boxHeight); null: the usual height from the stylesheet */
-  let fit = $state<number | null>(null);
-  // measured when the box opens, the own place or the shown floor changes, and whenever the floor plan changes its size
-  // (the window, the docked board): the corridor and the bottom row only move then
-  const floorId = $derived(app.floor?.channelId ?? null);
-  $effect(() => {
-    const el = panel;
-    const own = band;
-    const top = atTop;
-    void floorId;
-    const plan = el && own ? document.querySelector<HTMLElement>(".floorplan") : null;
-    if (!el || !plan) {
-      fit = null;
-      return;
-    }
-    let frame = 0;
-    const measure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const corridor = plan.querySelector(".wrap-corridor")?.getBoundingClientRect();
-        const bottomRow = plan.querySelector(".row.bottom")?.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        // the fixed edge from the stylesheet, not the box's rect: that moves while it slides in
-        const edge = top ? parseFloat(style.top) : innerHeight - parseFloat(style.bottom);
-        const bands = corridor && bottomRow ? { corridorTop: corridor.top, corridorBottom: corridor.bottom, bottomRowTop: bottomRow.top } : null;
-        fit = boxHeight(own, edge, bands, innerHeight);
-      });
-    };
-    const observer = new ResizeObserver(measure); // reports once right away, then on every change of size
-    observer.observe(plan);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  });
   let list = $state<HTMLElement | null>(null);
   let input = $state<HTMLTextAreaElement | null>(null);
   let now = $state(Date.now());
@@ -155,7 +111,7 @@
     }
   }
 
-  /** Escape anywhere in the window closes it, the focus goes back to its button (the reaction picker closes first) */
+  /** Escape anywhere in the window closes it, the focus goes back to its tab in the sidebar (the reaction picker closes first) */
   function onpanelkey(e: KeyboardEvent): void {
     if (e.key !== "Escape") return;
     e.stopPropagation();
@@ -170,11 +126,10 @@
 
 {#if chat.panel === "open"}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <section class="chat tint-{tint}" class:top={atTop} class:right={atRight} style:height={fit ? `${fit}px` : undefined} aria-label={t().box.title} bind:this={panel} onkeydown={onpanelkey}>
+  <section class="chat tint-{tint}" aria-label={t().box.title} bind:this={panel} onkeydown={onpanelkey}>
     <header class="bar">
-      <Inbox size={18} aria-hidden="true" />
+      <BoxGraphic />
       <h2>{t().box.title}</h2>
-      <button type="button" class="bar-btn" aria-label={t().common.close} title={`${t().common.close} (${SHORTCUT_KEYS.chat.toUpperCase()}, Esc)`} onclick={() => chat.closePanel()}><X size={18} /></button>
     </header>
 
     {#if chat.order.length}
@@ -318,27 +273,19 @@
   .tint-5 { --tint: var(--chat-5); --tint-line: var(--chat-5-line); }
   .tint-6 { --tint: var(--chat-6); --tint-line: var(--chat-6-line); }
 
-  .chat {
-    --color-paper: var(--color-raised);
-    /* 5 px past the floor plan's outer wall (32 px from the sides, 24 px from the bottom, 88 px from the top), so it
-       is seen to float over it */
-    position: fixed; left: 27px; bottom: 19px; z-index: 20; height: min(520px, calc(100vh - 120px));
-    /* as wide as the board (tokens.css) */
-    width: var(--board-width);
-    display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: var(--color-paper); color: var(--color-ink);
-    box-shadow: 0 0 0 1px var(--color-raised-edge), 0 16px 48px rgb(0 56 105 / 0.28), 0 2px 6px rgb(0 56 105 / 0.15);
-    animation: rise 200ms var(--ease-out) both;
-  }
-  /* away from the own room's row and from the floating board */
-  .chat.right { left: auto; right: 27px; }
-  .chat.top { top: calc(var(--topbar-height) + 23px); bottom: auto; animation-name: drop; }
+  /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
+  .chat { --color-paper: var(--color-raised); display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--color-paper); color: var(--color-ink); }
   @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-  @keyframes drop { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
 
-  .bar { display: flex; align-items: center; gap: 8px; height: 44px; flex: none; padding: 0 6px 0 14px; background: var(--color-wall); color: var(--color-white); }
-  h2 { margin: 0; flex: 1; font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
-  .bar-btn { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-plate-muted); cursor: pointer; }
-  .bar-btn:hover { background: rgb(255 255 255 / 0.12); color: var(--color-white); }
+  /* the head as on the board and the task board */
+  /* the head as high as the board's and the task board's, so the pages of the sidebar line up */
+  .bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: var(--pane-head-height); box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); background: var(--color-board); }
+  h2 { margin: 0; flex: 1; font-size: 15px; font-weight: 700; }
+  .bar-btn {
+    width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--color-blue-300); border-radius: var(--radius-md);
+    background: var(--color-card); color: var(--color-ink); cursor: pointer;
+  }
+  .bar-btn:hover { background: var(--color-blue-100); }
 
   .tabs { display: flex; gap: 2px; flex: none; padding: 6px 8px 0; overflow-x: auto; background: var(--color-blue-50); scrollbar-width: thin; }
   .tab { display: flex; align-items: center; flex: none; max-width: 160px; border-radius: 6px 6px 0 0; }

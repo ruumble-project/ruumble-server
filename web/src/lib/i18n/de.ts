@@ -10,6 +10,8 @@ export const de = {
   common: {
     ok: "Ok",
     close: "Schließen",
+    /** a tooltip with the keyboard shortcut, clearly a key (a number in brackets would read as a count) */
+    withKey: (label: string, ...keys: string[]) => `${label} · Taste ${keys.map((k) => String(k).replace(/^[a-z]$/, (c) => c.toUpperCase())).join(" oder ")}`,
     download: "Herunterladen",
     yes: "Ja",
     no: "Nein",
@@ -189,8 +191,6 @@ export const de = {
     showUnseen: (n: number) => `Pinnwand einblenden – ${n === 1 ? "1 neuer Beitrag" : `${n} neue Beiträge`}`,
     /** button above the list when new posts arrived out of view */
     newAbove: (n: number) => (n === 1 ? "1 neuer Beitrag" : `${n} neue Beiträge`),
-    /** tooltip with the keyboard shortcut */
-    withKey: (label: string, key: string) => `${label} (${key.toUpperCase()})`,
     hide: "Pinnwand ausblenden",
     insideOnly: "Die Pinnwand ist nur für Personen in diesem Raum zugänglich",
     view: "Ansicht",
@@ -479,12 +479,12 @@ export const de = {
   shortcuts: {
     title: "Tastenkürzel",
     menu: "Tastenkürzel",
-    toggleBoard: "Pinnwand ein- und ausblenden",
-    taskboard: "Aufgabentafel des Raums ein- und ausblenden",
+    toggleBoard: "Pinnwand: ein- und ausblenden",
+    taskboard: "Aufgaben: die Aufgabentafel des eigenen Raums ein- und ausblenden",
     overview: "Gebäudeübersicht",
     status: "Mein Status",
     help: "Diese Übersicht",
-    chat: "Ruumble in a box: öffnen und schließen",
+    chat: "Ruumble in a Box: öffnen und schließen",
     escape: "Dialog oder Gespräche schließen",
     note: "Kürzel wirken nicht beim Tippen und nicht in einem offenen Dialog.",
   },
@@ -617,6 +617,11 @@ export const de = {
     dismiss: "Wegräumen",
     executable: "Diese Datei kann Programme starten. Nimm sie nur an, wenn du sie erwartest.",
     senderAway: "Absender gerade nicht erreichbar",
+    /** after the own download (#38): where the file is now, or that it did not arrive in full */
+    arrived: (name: string) => `„${name}“ ist angekommen und liegt in den Downloads deines Browsers.`,
+    savedIn: (name: string, folder: string) => `„${name}“ ist angekommen, gespeichert in ${folder}`,
+    incomplete: (name: string) => `„${name}“ ist nicht vollständig angekommen. In der Rohrpost kannst du sie noch einmal annehmen.`,
+    openFolder: "Ordner öffnen",
     /** a recipient's state as the sender sees it */
     state: {
       offered: "wartet",
@@ -765,7 +770,6 @@ export const de = {
     waiting: (n: number) => plural(n, "1 Bitte wartet", `${n} Bitten warten`),
     oldest: (ago: string) => `die älteste ${ago}`,
     nothingOpen: "Keine offene Bitte",
-    close: "Aufgabentafel schließen",
     askPlaceholder: "Wobei brauchst du Hilfe?",
     ask: "Bitten",
     asking: "Wird gesendet …",
@@ -840,6 +844,14 @@ export const de = {
         star: ["Du bist ein Star.", "Fünf Sterne für die Hilfe.", "Glanzleistung!"],
       },
     },
+  },
+  /** the sidebar (#37): board, task board and Ruumble in a box behind one row of tabs at the building's outer wall */
+  sidebar: {
+    label: "Seitenleiste",
+    close: "Seitenleiste schließen",
+    short: { board: "Pinnwand", tasks: "Aufgaben", box: "Ruumble in a Box" },
+    board: (n: number) => (n === 0 ? "Pinnwand" : n === 1 ? "Pinnwand, 1 neuer Beitrag" : `Pinnwand, ${n} neue Beiträge`),
+    tasks: (n: number) => (n === 0 ? "Aufgabentafel" : n === 1 ? "Aufgabentafel, 1 offene Bitte" : `Aufgabentafel, ${n} offene Bitten`),
   },
   box: {
     title: "Ruumble in a box",

@@ -15,6 +15,23 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 - **Board, its files and the building settings kept by the foundation** (operators, branch `foundation-api`): posts, reactions, pins, copies and care go through the foundation, which checks who acts, keeps the files by content hash and runs the cleanup; `RETENTION_DAYS`, `BOARD_QUOTA_MB`, `TUBE_MAIL_MBIT` and `node dist/main.mjs backup` are gone (back up the foundation's data directory) (site office ADR-0038)
 - **Keys of paired browsers kept by the foundation** (operators, branch `foundation-api`): pairing, "last used", the new-key notice and revoking go through the foundation's `PairingService`; a key revoked through any node signs its browsers out everywhere. The service takes `tokens.json` over once at start (renamed to `tokens.json.imported`) and asks web UIs to reconnect until it has (site office ADR-0038)
 
+## [0.43.0] - 2026-12-16
+
+### Added
+
+- **Tube mail:** whoever receives a file now hears when it has arrived. Inside Ruumble Client the notice names the folder it was saved in and has **Open folder** (needs a Ruumble Client that reports its downloads; older ones get the browser's notice); in a browser it says the file is in the browser's downloads. A download that breaks off says so, and that it can be accepted again (#38)
+
+### Changed
+
+- **One sidebar:** the board, the task board and Ruumble in a box share one place beside the floor plan, one at a time. Ruumble in a box no longer floats on its own and has the full height; its button in the top bar is gone (#37)
+- **Sidebar closed:** a small toolbar inside the building at the end of the corridor shows the icons of the tabs, spread along the corridor, and counts what waits on each; what is in the corridor keeps its distance (#37)
+- **Sidebar open:** the tabs ("Board", "Tasks", "Ruumble in a Box") hang on the edge of the page; the tab in view, its key (B, H, T) or the button above the tabs closes the sidebar. The three pages lost their own close buttons and have heads of the same height, each with its symbol (#37)
+- **Only what the room has:** a room without a task board has no "Tasks" tab; the keys stay the same in every room. With the task board open, moving to another room takes it along to that room's board, or closes it where there is none (#37)
+- **Floating:** "Integrated" or "Floating" applies to the whole sidebar; floating, page and tabs lie over the rooms together and the rooms keep their width (#37)
+- **Task board:** the ask field moved to the bottom like the board's: one line until one clicks into it, then the chips and the hint, which stay while there is text (#37)
+- **Quiet cafeteria:** while the cafeteria is on screen or one sits in it, there is no sidebar, B, H and T do nothing, no quiet word can be started and no message pops up; messages wait as unread (#37)
+- **Tooltips** name a key as "key B" instead of "(B)", which read like a count, and the shortcut list names the sidebar's tabs (#37)
+
 ## [0.42.2] - 2026-11-24
 
 ### Changed
@@ -594,6 +611,7 @@ Plugin 0.1.0 to 0.2.0.
 - Real Mumble avatars and presence (quiet, away, recording).
 - Docker image with the plugin bundle served under `/download`.
 
+[0.43.0]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.43.0
 [0.42.2]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.2
 [0.42.1]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.1
 [0.42.0]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.0

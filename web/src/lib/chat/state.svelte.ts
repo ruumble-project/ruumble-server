@@ -33,6 +33,10 @@ export interface ChatHost {
   arrived(name: string, seen: boolean, text: string): void;
   /** the room tab is there: Ruumble Client's desk (Mumble's log and channel chat) */
   room?(): boolean;
+  /** the window opens: it shares the sidebar with the board and the task board, which close */
+  opened?(): void;
+  /** the cafeteria, a quiet room: the window does not open and no message pops up; messages wait as unread */
+  quiet?(): boolean;
 }
 
 /** plain text for a message that did not go out */
@@ -146,9 +150,10 @@ export class ChatState {
 
   /** open the conversation with a person (person card, directory, notice) */
   open(person: string, name: string): void {
+    if (this.host.quiet?.()) return;
     this.update(openConversation(this.book, person, name, Date.now()));
     this.active = person;
-    this.panel = "open";
+    this.openPanel();
     if (this.toast?.person === person) this.dismissToast();
     this.focusOn("composer");
   }
@@ -186,16 +191,22 @@ export class ChatState {
 
   /** P: open the window (on the last tab) or close it */
   toggle(): void {
+    if (this.panel !== "open" && this.host.quiet?.()) return;
     if (this.panel === "open") this.panel = "closed";
     else this.reopen();
   }
 
   /** open again where one left off: the last tab in view, else the room tab, else the first person */
   private reopen(): void {
-    this.panel = "open";
+    this.openPanel();
     if (!this.active || !this.order.includes(this.active)) this.active = this.order[0] ?? null;
     if (this.active) this.update(markRead(this.book, this.active)); // the room tab: no conversation, nothing changes
     this.focusOn("tab");
+  }
+
+  private openPanel(): void {
+    if (this.panel !== "open") this.host.opened?.();
+    this.panel = "open";
   }
 
   private hasRoom(): boolean {
@@ -272,6 +283,7 @@ export class ChatState {
   }
 
   private showToast(toast: ChatToast): void {
+    if (this.host.quiet?.()) return;
     this.toast = toast;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toast = null), TOAST_MS);

@@ -97,7 +97,7 @@
                   {/if}
                 </button>
                 {#if p.canChat}
-                  <button type="button" class="side" aria-label={t().chat.label(p.user.name)} title={`${t().chat.label(p.user.name)} (${SHORTCUT_KEYS.chat.toUpperCase()})`} onclick={() => onchat(p)}>
+                  <button type="button" class="side" aria-label={t().chat.label(p.user.name)} title={t().common.withKey(t().chat.label(p.user.name), SHORTCUT_KEYS.chat)} onclick={() => onchat(p)}>
                     <MessagesSquare size={16} aria-hidden="true" />
                   </button>
                 {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // the sidebar of a task board (#29), in the place of the board: on top asking in one line (with chips and @ for a
+  // the task board (#29) as a tab of the sidebar: on top asking in one line (with chips and @ for a
   // particular person; only from inside the room), below the three lanes of the board as sections.
   import X from "@lucide/svelte/icons/x";
   import { TASK_LIMITS, type TaskPerson, type TaskRequest } from "@ruumble/protocol";
@@ -34,6 +34,8 @@
   let talk = $state(false);
   let look = $state(false);
   let target = $state<{ person: string; name: string } | null>(null);
+  let focused = $state(false);
+  const expanded = $derived(focused || !!text || target !== null || untilOn || talk || look);
   let field = $state<HTMLInputElement | null>(null);
   let pick = $state(0);
   const query = $derived(mentionQuery(text));
@@ -91,15 +93,41 @@
   }
 </script>
 
-<aside id="taskboard-panel" class="panel" class:floating={app.boardFloating} class:left={app.boardFloating && app.boardSide === "left"} aria-label={tb.of(room)}>
+<aside id="taskboard-panel" class="panel" aria-label={tb.of(room)}>
   <header>
     {#if summary}<TaskBoardGraphic look={boardLook(summary, board.view?.equipment.waveMinutes ?? 30, now)} open={summary.open} helping={summary.helping.length} fresh={flagIsNew(summary, now)} width={30} />{/if}
     <h2>{tb.of(room)}</h2>
-    <button type="button" class="tool" aria-label={tb.close} title={tb.close} onclick={() => board.close()}><X size={18} /></button>
   </header>
 
+  <div class="lanes">
+    {#if board.error}
+      <p class="empty">{tb.unavailable}</p>
+    {:else if board.view}
+      {#if !board.view.requests.length}
+        <p class="empty">{tb.empty}</p>
+      {:else}
+        {#each [["open", groups.open], ["helping", groups.helping], ["done", groups.done]] as const as [lane, list] (lane)}
+          {#if list.length || lane === "open"}
+            <section class="lane" aria-labelledby="lane-{lane}">
+              <h3 id="lane-{lane}"><span class="dot {lane}" aria-hidden="true"></span>{tb.lanes[lane]} · {list.length}</h3>
+              {#each list as r (r.id)}
+                <TaskCard request={r} {me} {now} {present} onact={(action) => void board.act(r, action)} onthank={() => (board.thanking = r)} ongo={goTo(r)} onmessage={message(r)} />
+              {:else}
+                <p class="empty small">{tb.emptyOpen}</p>
+              {/each}
+            </section>
+          {/if}
+        {/each}
+      {/if}
+    {/if}
+  </div>
+
   {#if inRoom}
-    <form class="ask" onsubmit={submit} aria-label={tb.ask}>
+    <!-- at the bottom like the board's: one line until someone starts writing, then the chips and the hint, which stay
+         while there is text (or a person to ask) -->
+    <form class="ask" class:collapsed={!expanded} onsubmit={submit} aria-label={tb.ask}
+      onfocusin={() => (focused = true)}
+      onfocusout={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) focused = false; }}>
       <div class="row">
         <div class="input">
           {#if target}<button type="button" class="target" title={tb.to(target.name)} onclick={() => (target = null)}>{tb.to(target.name)} <X size={12} aria-hidden="true" /></button>{/if}
@@ -129,7 +157,9 @@
           {/each}
         </ul>
       {/if}
-      <div class="chips">
+      <!-- a click on a chip keeps the focus in the field, so the chips do not fold away under the pointer (the time field takes it) -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="chips" onmousedown={(e) => { if (!(e.target as HTMLElement).matches("input[type=time]")) e.preventDefault(); }}>
         <label class="chip" class:on={untilOn}>
           <input type="checkbox" bind:checked={untilOn} />{tb.until}
           {#if untilOn}<input type="time" class="time" bind:value={until} aria-label={tb.until} />{/if}
@@ -142,48 +172,19 @@
   {:else}
     <p class="hint outside">{tb.onlyInRoom(room)}</p>
   {/if}
-
-  <div class="lanes">
-    {#if board.error}
-      <p class="empty">{tb.unavailable}</p>
-    {:else if board.view}
-      {#if !board.view.requests.length}
-        <p class="empty">{tb.empty}</p>
-      {:else}
-        {#each [["open", groups.open], ["helping", groups.helping], ["done", groups.done]] as const as [lane, list] (lane)}
-          {#if list.length || lane === "open"}
-            <section class="lane" aria-labelledby="lane-{lane}">
-              <h3 id="lane-{lane}"><span class="dot {lane}" aria-hidden="true"></span>{tb.lanes[lane]} · {list.length}</h3>
-              {#each list as r (r.id)}
-                <TaskCard request={r} {me} {now} {present} onact={(action) => void board.act(r, action)} onthank={() => (board.thanking = r)} ongo={goTo(r)} onmessage={message(r)} />
-              {:else}
-                <p class="empty small">{tb.emptyOpen}</p>
-              {/each}
-            </section>
-          {/if}
-        {/each}
-      {/if}
-    {/if}
-  </div>
 </aside>
 
 {#if board.thanking}<ThanksDialog {app} request={board.thanking} />{/if}
 
 <style>
-  .panel {
-    --color-paper: var(--color-card); position: relative; flex-shrink: 0; width: var(--board-width); display: flex; flex-direction: column;
-    min-height: 0; background: var(--color-board);
-  }
-  .panel.floating {
-    position: absolute; z-index: 4; top: var(--wall); bottom: var(--wall); right: var(--wall);
-    box-shadow: 0 0 0 var(--wall) var(--color-wall), 0 12px 32px rgb(0 20 45 / 0.35);
-  }
-  .panel.floating.left { right: auto; left: var(--wall); }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
+  /* fills the pane of the sidebar (Sidebar.svelte), which places it docked or floating */
+  .panel { --color-paper: var(--color-card); position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--color-board); }
+  header { display: flex; align-items: center; gap: 8px; min-height: var(--pane-head-height); box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid var(--color-blue-300); }
   h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tool { width: 36px; height: 36px; border: 1px solid var(--color-blue-300); border-radius: var(--radius-md); background: var(--color-paper); color: var(--color-ink); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
   .tool:focus-visible { outline: 3px solid var(--color-sky); outline-offset: 2px; }
-  .ask { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--color-blue-300); }
+  .ask { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-top: 1px solid var(--color-blue-300); }
+  .ask.collapsed .chips, .ask.collapsed .hint { display: none; }
   .row { display: flex; gap: 6px; }
   .input { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1.5px solid var(--color-ink); border-radius: var(--radius-md); background: var(--color-paper); }
   .input:focus-within { outline: 3px solid var(--color-sky); outline-offset: 0; }
@@ -193,7 +194,7 @@
   .send:disabled { opacity: 0.5; cursor: default; }
   .send:focus-visible { outline: 3px solid var(--color-sky); outline-offset: 2px; }
   .mentions {
-    position: absolute; z-index: 3; left: 12px; top: 54px; min-width: 220px; margin: 0; padding: 4px; list-style: none;
+    position: absolute; z-index: 3; left: 12px; bottom: calc(100% - 8px); min-width: 220px; margin: 0; padding: 4px; list-style: none;
     --color-paper: var(--color-raised); background: var(--color-paper); border: 1px solid var(--color-blue-300); border-radius: var(--radius-md);
     box-shadow: 0 0 0 1px var(--color-raised-edge), 0 4px 12px rgb(0 56 105 / 0.15);
   }
@@ -207,7 +208,7 @@
   .chip input[type="checkbox"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .time { height: 22px; border: 1px solid var(--color-blue-300); border-radius: 4px; background: var(--color-paper); color: var(--color-ink); font: inherit; font-size: 12px; }
   .hint { margin: 0; font-size: 12px; color: var(--color-blue-700); }
-  .hint.outside { padding: 12px; border-bottom: 1px solid var(--color-blue-300); font-size: 13px; }
+  .hint.outside { padding: 12px; border-top: 1px solid var(--color-blue-300); font-size: 13px; }
   .lanes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 6px 0 16px; }
   .lane { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
   .lane h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-blue-700); }

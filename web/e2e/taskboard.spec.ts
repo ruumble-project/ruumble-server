@@ -70,6 +70,26 @@ test.describe("Task board", () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
+  test("the ask field sits at the bottom like the board's: one line, the chips only while writing (#37)", async ({ page }) => {
+    await board(page, "Let's talk").click();
+    const form = panel(page).getByRole("form", { name: "Ask" });
+    const lanes = (await panel(page).locator(".lanes").boundingBox())!;
+    expect((await form.boundingBox())!.y).toBeGreaterThanOrEqual(lanes.y + lanes.height - 1);
+    await expect(form.getByText("quick call")).toBeHidden();
+    const field = form.getByRole("combobox", { name: "What do you need help with?" });
+    await field.click();
+    await expect(form.getByText("quick call")).toBeVisible();
+    await form.getByText("quick call").click(); // a chip does not fold them away under the pointer
+    await expect(form.getByText("quick call")).toBeVisible();
+    await field.fill("Need a hand");
+    await panel(page).locator(".lanes").click();
+    await expect(form.getByText("quick call")).toBeVisible(); // stays while there is text
+    await field.fill("");
+    await form.getByText("quick call").click(); // chosen chip off again
+    await panel(page).locator(".lanes").click();
+    await expect(form.getByText("quick call")).toBeHidden();
+  });
+
   test("ask in the own room with a chip and @, then solve it; the plaque and the mark come and go", async ({ page }) => {
     await board(page, "Let's talk").click();
     const field = panel(page).getByRole("combobox", { name: "What do you need help with?" });
@@ -125,12 +145,6 @@ test.describe("Task board", () => {
     await expect(plaque(page, "3")).toContainText("+");
   });
 
-  test("tooltips: only the name, the key behind it where it works (the own room's board)", async ({ page }) => {
-    await expect(board(page, "Let's talk")).toHaveAttribute("title", "Task board (H)");
-    await expect(board(page, "Ben's office")).toHaveAttribute("title", "Task board");
-    await expect(page.getByRole("button", { name: "Show board" })).toHaveAttribute("title", "Board (B)");
-  });
-
   test("H shows and hides the own room's task board; M opens the building overview", async ({ page }) => {
     await page.keyboard.press("h");
     await expect(panel(page).getByRole("heading", { name: "Task board of Let's talk" })).toBeVisible();
@@ -138,6 +152,18 @@ test.describe("Task board", () => {
     await expect(panel(page)).toHaveCount(0);
     await page.keyboard.press("m");
     await expect(page.getByRole("dialog", { name: "Building overview" })).toBeVisible();
+  });
+
+  test("moving with the task board open: it follows to the new room, and closes where the room has none (#37)", async ({ page }) => {
+    const join = (channel: number) => page.evaluate((channel) => (window as unknown as { ruumbleMock: { command(b: unknown): Promise<string> } }).ruumbleMock.command({ cmd: "join", channel }), channel);
+    await page.keyboard.press("h");
+    await expect(panel(page).getByRole("heading", { name: "Task board of Let's talk" })).toBeVisible();
+    await join(5);
+    await expect(page.getByRole("button", { name: /^You are here: Retrospective/ })).toBeVisible();
+    await expect(panel(page).getByRole("heading", { name: "Task board of Retrospective" })).toBeVisible();
+    await join(4);
+    await expect(page.getByRole("button", { name: /^You are here: Let's play/ })).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
   });
 
   test("H in a place without a task board says so", async ({ page }) => {

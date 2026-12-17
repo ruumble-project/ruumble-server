@@ -102,12 +102,13 @@ describe("tube mail: the parcels of the own person (ADR-0022)", () => {
 
 describe("tube mail in the web UI (state)", () => {
   /** a service that offers whatever comes, records pieces and held parcels, and answers accept with a ticket */
-  function setup(o: { fail?: Parameters<typeof tubeErrorText>[0]; pieceFails?: boolean } = {}) {
+  function setup(o: { fail?: Parameters<typeof tubeErrorText>[0]; pieceFails?: boolean; client?: boolean } = {}) {
     const offers: ParcelOffer[] = [];
     const pieces: { id: string; to: string; offset: number; size: number }[] = [];
     const held: string[][] = [];
     const notices: string[] = [];
     const downloads: [string, string][] = [];
+    const fetched: [string, boolean][] = [];
     const adapter = {
       tube: {
         offer: async (offer: ParcelOffer) => {
@@ -126,9 +127,12 @@ describe("tube mail in the web UI (state)", () => {
         downloadUrl: (ticket: string) => `/dl/${ticket}`,
       },
     } as unknown as MumbleAdapter;
-    const tube = new TubeState(adapter, { notice: (t) => notices.push(t), download: (url, name) => downloads.push([url, name]), arrived: () => {} });
+    const tube = new TubeState(adapter, {
+      notice: (t) => notices.push(t), download: (url, name) => downloads.push([url, name]), arrived: () => {},
+      fetched: (name, ok) => fetched.push([name, ok]), clientReports: () => o.client === true,
+    });
     tube.identify(ME);
-    return { tube, offers, pieces, held, notices, downloads };
+    return { tube, offers, pieces, held, notices, downloads, fetched };
   }
 
   const file = (size: number, name = "big.bin") => new File([new Uint8Array(size)], name, { type: "application/octet-stream" });
@@ -208,6 +212,32 @@ describe("tube mail in the web UI (state)", () => {
     failing.tube.receive(parcel());
     expect(await failing.tube.accept(ID)).toBe(false);
     expect(failing.notices).toEqual(["The sender cannot be reached right now – try again in a moment."]);
+  });
+
+  it("a download this tab started: the end is told once, by the service's state in a browser, by the client inside it (#38)", async () => {
+    const { tube, fetched } = setup();
+    tube.receive(parcel());
+    tube.receive(parcel({ states: [[ME, "received", 100]] }));
+    expect(fetched).toEqual([]); // accepted in another tab: not this one's to tell
+    tube.receive(parcel({ id: "e".repeat(32) }));
+    expect(await tube.accept("e".repeat(32))).toBe(true);
+    tube.receive(parcel({ id: "e".repeat(32), states: [[ME, "receiving", 50]] }));
+    tube.receive(parcel({ id: "e".repeat(32), states: [[ME, "received", 100]] }));
+    tube.receive(parcel({ id: "e".repeat(32), states: [[ME, "received", 100]] }));
+    expect(fetched).toEqual([["report.pdf", true]]);
+    tube.receive(parcel({ id: "9".repeat(32) }));
+    await tube.accept("9".repeat(32));
+    tube.receive(parcel({ id: "9".repeat(32), states: [[ME, "failed", 30]] }));
+    expect(fetched.at(-1)).toEqual(["report.pdf", false]);
+
+    const inClient = setup({ client: true });
+    inClient.tube.receive(parcel());
+    await inClient.tube.accept(ID);
+    inClient.tube.receive(parcel({ states: [[ME, "received", 100]] }));
+    expect(inClient.fetched).toEqual([]); // the client tells, with the folder
+    expect(inClient.tube.claim("https://ruumble.example/api/parcels/download/other")).toBeNull(); // a board file
+    expect(inClient.tube.claim(`https://ruumble.example/dl/${"t".repeat(32)}`)).toBe("report.pdf");
+    expect(inClient.tube.claim(`https://ruumble.example/dl/${"t".repeat(32)}`)).toBeNull(); // once
   });
 
   it("after a restart of the service: offered again to whoever has not got it, the rest let go", async () => {

@@ -23,6 +23,10 @@ export interface TubeHost {
   download(url: string, name: string): void;
   /** a parcel for the own person arrived, from this sender */
   arrived(name: string): void;
+  /** a download this tab started is over: the file arrived in full (`ok`) or not (#38) */
+  fetched?(name: string, ok: boolean): void;
+  /** Ruumble Client tells when its downloads end and where they went: then it says so, not the service's state */
+  clientReports?(): boolean;
 }
 
 /** plain text for a request that did not go through */
@@ -56,6 +60,9 @@ export class TubeState {
   waiting = $derived(waitingCount(this.parcels, this.me));
   /** 0…1 while own parcels are on their way, null otherwise */
   progress = $derived(sendingProgress(this.parcels, this.me));
+
+  /** the downloads this tab started: parcel id → its ticket, until the file arrived or did not (#38) */
+  private readonly fetching = new Map<string, string>();
 
   /** the files of own parcels, by parcel id; only in this tab */
   private readonly files = new Map<string, File>();
@@ -171,6 +178,7 @@ export class TubeState {
       this.host.notice(tubeErrorText(r.error));
       return false;
     }
+    this.fetching.set(id, r.value);
     this.host.download(this.adapter.tube.downloadUrl(r.value), this.parcels[id]?.name ?? "");
     return true;
   }
@@ -205,6 +213,20 @@ export class TubeState {
     } else if (this.toast === parcel.id && !waiting(parcel, this.me)) {
       this.toast = null;
     }
+    this.fetchedYet(parcel);
+  }
+
+  /**
+   * Ruumble Client reports a finished download: the name of the parcel when it is one this tab fetched (its ticket is
+   * in the address), else null (a board file, the care export)
+   */
+  claim(url: string): string | null {
+    for (const [id, ticket] of this.fetching) {
+      if (!url.includes(ticket)) continue;
+      this.fetching.delete(id);
+      return this.parcels[id]?.name ?? "";
+    }
+    return null;
   }
 
   /** the service asks this tab for the file: piece after piece until done, replaced, or refused */
@@ -238,6 +260,15 @@ export class TubeState {
   }
 
   // ---------------------------------------------------------------- internal
+
+  /** in a browser: the service's state tells when a download this tab started is over */
+  private fetchedYet(parcel: Parcel): void {
+    const state = this.fetching.has(parcel.id) ? mine(parcel, this.me)?.state : undefined;
+    if (state !== "received" && state !== "failed") return;
+    if (this.host.clientReports?.()) return; // the client says so, with the folder
+    this.fetching.delete(parcel.id);
+    this.host.fetched?.(parcel.name, state === "received");
+  }
 
   /** a file is no longer needed: dropped from this tab */
   private release(id: string): void {

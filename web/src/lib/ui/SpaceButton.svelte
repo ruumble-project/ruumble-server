@@ -359,7 +359,7 @@
     type="button"
     class="notes toggle"
     aria-label={boardLabel}
-    title={`${t().board.title} (${SHORTCUT_KEYS.toggleBoard.toUpperCase()})`}
+    title={t().common.withKey(t().board.title, SHORTCUT_KEYS.toggleBoard)}
     aria-keyshortcuts={SHORTCUT_KEYS.toggleBoard.toUpperCase()}
     aria-expanded={boardOpen}
     aria-controls="board-panel"
@@ -396,7 +396,7 @@
     class="taskboard-spot taskboard-{variant}"
     class:active={taskboardOpen}
     aria-label={taskboardText}
-    title={space.isSelf ? `${t().taskboard.title} (${SHORTCUT_KEYS.taskboard.toUpperCase()})` : t().taskboard.title}
+    title={space.isSelf ? t().common.withKey(t().taskboard.title, SHORTCUT_KEYS.taskboard) : t().taskboard.title}
     aria-expanded={taskboardOpen}
     aria-controls="taskboard-panel"
     data-taskboard={space.channelId}
@@ -435,7 +435,7 @@
   .room.corridor .content {
     flex: 1; display: grid; grid-template-columns: minmax(120px, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; min-width: 0;
   }
-  .room.corridor .content .label { position: sticky; left: 22px; justify-self: start; }
+  .room.corridor .content .label { position: sticky; left: calc(22px + var(--corridor-tabs-left, 0px)); justify-self: start; margin-left: var(--corridor-tabs-left, 0px); }
   .room.corridor .content .people { justify-content: center; }
   .wrap-corridor { flex: none; }
   .wrap-open { flex-grow: 1; }

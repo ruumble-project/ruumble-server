@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { parseDownload } from "../src/lib/desk/download.ts";
 import { describe, expect, it } from "vitest";
 import {
   DESK_MAX_ENTRIES, firstUnreadId, mergeEntries, outgoing, parseEntry, parseFilter, timeOf, unreadCount, visibleEntries, type DeskEntry,
@@ -295,5 +296,17 @@ describe("Ruumble Client: administering the building like in Mumble", () => {
     olderDesk.channelMenu(4, 1, 1);
     olderDesk.moveUser(7, 5);
     expect(old.calls).toEqual([]);
+  });
+});
+
+describe("Ruumble Client: a download that is over (#38)", () => {
+  it("takes the client's report only when it is complete and well-formed", () => {
+    const report = { url: "https://r.example/api/parcels/download/abc", name: "report (1).pdf", folder: "/home/a/Downloads", path: "/home/a/Downloads/report (1).pdf", ok: true };
+    expect(parseDownload(report)).toEqual(report);
+    expect(parseDownload({ ...report, ok: false })?.ok).toBe(false);
+    expect(parseDownload({ ...report, ok: "yes" })).toBeNull();
+    expect(parseDownload({ ...report, path: 5 })).toBeNull();
+    expect(parseDownload(null)).toBeNull();
+    expect(parseDownload("report.pdf")).toBeNull();
   });
 });

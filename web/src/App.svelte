@@ -14,8 +14,7 @@
   import PairForm from "./lib/ui/PairForm.svelte";
   import PluginHelp from "./lib/ui/PluginHelp.svelte";
   import TopBar from "./lib/ui/TopBar.svelte";
-  import BoardPanel from "./lib/ui/board/BoardPanel.svelte";
-  import TaskPanel from "./lib/ui/taskboard/TaskPanel.svelte";
+  import Sidebar from "./lib/ui/sidebar/Sidebar.svelte";
   import CafeteriaLight from "./lib/ui/cafeteria/CafeteriaLight.svelte";
   import CareDialog from "./lib/ui/CareDialog.svelte";
   import KeysDialog from "./lib/ui/KeysDialog.svelte";
@@ -25,7 +24,6 @@
   import RoomEditDialog from "./lib/ui/RoomEditDialog.svelte";
   import NoticesDialog from "./lib/ui/NoticesDialog.svelte";
   import StatusDialog from "./lib/ui/StatusDialog.svelte";
-  import ChatPanel from "./lib/ui/chat/ChatPanel.svelte";
   import ChatToast from "./lib/ui/chat/ChatToast.svelte";
   import TubeDialog from "./lib/ui/tube/TubeDialog.svelte";
   import KeyDialog from "./lib/ui/desk/KeyDialog.svelte";
@@ -39,28 +37,29 @@
 
   const building = $derived(app.building);
   const floor = $derived(app.floor);
-  // few rooms: the open board gets more width (not when it floats over the floor plan)
-  const fewRooms = $derived(
-    (app.boardOpen || app.taskboard.channelId !== null) && !app.boardFloating && !app.readonly && !!floor && floor.rooms.length > 0 && floor.rooms.length <= FEW_ROOMS,
-  );
+  // few rooms: the open sidebar gets more width (not when it floats over the floor plan)
+  // the closed sidebar: its tabs at the corridor's end, on the side the sidebar floats on (right when docked)
+  const tabsInCorridor = $derived(app.sidebarTab !== null || app.inCafeteria || app.readonly && !app.desk.available ? null
+    : app.boardFloating && app.boardSide === "left" ? "left" : "right");
+  const fewRooms = $derived(app.sidebarTab !== null && !app.boardFloating && !!floor && floor.rooms.length > 0 && floor.rooms.length <= FEW_ROOMS);
 
   // listening in (#19): whatever breaks the rules (another floor, the own room, a closed room) ends at once, also
   // listening Mumble restored on connect or that was started from Mumble's own menu
   $effect(() => app.enforceListening());
   $effect(() => app.reportListening());
 
-  // floating board: on the side where the own room stays fully visible. Measured again when the floor or the people
-  // change, when the window resizes and when the rooms have finished resizing (they animate their width).
+  // floating sidebar: on the side where the own room stays fully visible, its tabs in the outer wall there. Measured
+  // again when the floor or the people change, when the window resizes and when the rooms have finished resizing (they
+  // animate their width). Also while it is closed, so the tabs do not change sides when it opens.
   let plan = $state<HTMLElement | null>(null);
   $effect(() => {
-    // also while the board is hidden: Ruumble in a box docks on the other side of where the board is or would be (#10)
-    if (!plan || !app.boardFloating || app.readonly) return;
-    void [app.floor, app.snapshot, app.boardOpen];
+    if (!plan || !app.boardFloating) return;
+    void [app.floor, app.snapshot, app.sidebarTab];
     const el = plan;
-    /** the board's width, measured from the token while it is hidden */
-    const boardWidth = (): number => {
-      const board = el.querySelector<HTMLElement>("#board-panel");
-      if (board) return board.offsetWidth;
+    /** the pane's width, measured from the token while it is closed */
+    const paneWidth = (): number => {
+      const pane = el.querySelector<HTMLElement>(".sidebar .pane");
+      if (pane) return pane.offsetWidth;
       const probe = document.createElement("div");
       probe.style.cssText = "position: absolute; visibility: hidden; width: var(--board-width)";
       el.append(probe);
@@ -70,9 +69,11 @@
     };
     const measure = () => {
       const room = el.querySelector<HTMLElement>(".floorplan .mine");
-      // the board keeps a wall's width of distance to the room
-      const width = boardWidth() + parseFloat(getComputedStyle(el).paddingLeft);
-      app.boardSide = floatSide(room?.getBoundingClientRect() ?? null, el.getBoundingClientRect(), width);
+      // pane and tabs lie over the floor plan together and keep a wall's width of distance to the room
+      const floorplan = el.querySelector<HTMLElement>(".floorplan") ?? el;
+      const style = getComputedStyle(el);
+      const width = paneWidth() + (parseFloat(style.getPropertyValue("--corridor-tabs-width")) || 0) + parseFloat(style.paddingLeft);
+      app.boardSide = floatSide(room?.getBoundingClientRect() ?? null, floorplan.getBoundingClientRect(), width);
     };
     measure();
     window.addEventListener("resize", measure);
@@ -101,6 +102,10 @@
 
   // a nudge plays a sound (ADR-0020); browsers allow that only after the page was used once
   $effect(() => unlockAudioOnFirstUse());
+  // the cafeteria is a quiet room (#37): the sidebar closes on the way in
+  $effect(() => {
+    if (app.inCafeteria) untrack(() => app.closeSidebar());
+  });
 
   // keyboard shortcuts (lib/shortcuts.ts): only in the building view; the board needs an own user
   function onkeydown(e: KeyboardEvent): void {
@@ -159,7 +164,9 @@
     <!-- top bar instead of an elevator column: the floor plan gets the full width -->
     <TopBar {app} {building} {floor} />
 
-    <div class="plan" class:few={fewRooms} bind:this={plan}>
+    <!-- the closed sidebar's tabs sit at one end of the corridor: what is in the corridor keeps its distance from them -->
+    <div class="plan" class:few={fewRooms} bind:this={plan} style:--corridor-tabs-right={tabsInCorridor === "right" ? "var(--corridor-tabs-width)" : undefined}
+      style:--corridor-tabs-left={tabsInCorridor === "left" ? "var(--corridor-tabs-width)" : undefined}>
       {#if floor}
         <!-- also when vacant: if the user is on a locked floor, its notice appears there -->
         <FloorPlan
@@ -174,7 +181,7 @@
           ontend={(target) => app.openCare(target)}
           onfurnish={app.desk.available && app.desk.canEditChannels ? (id) => (app.editChannelId = id) : undefined}
           onnudge={(user) => void app.nudge(user)}
-          onchat={(user) => { if (user.person) app.chat.open(user.person, user.name); }}
+          onchat={app.inCafeteria ? undefined : (user) => { if (user.person) app.chat.open(user.person, user.name); }}
           onparcel={(user) => { if (user.person) app.tube.compose(null, [user.person]); }}
           ondropfile={(file, people) => app.tube.compose(file, people)}
           onself={() => void app.openStatus()}
@@ -196,7 +203,8 @@
       {#if !building.cafeteria.locked}<CafeteriaLight cafeteria={building.cafeteria} readonly={app.readonly} floorId={floor?.channelId ?? null} onjoin={() => void app.goVia(0)}
         returnTo={app.returnChannel !== null ? { id: app.returnChannel, name: app.snapshot?.channels.find((c) => c.id === app.returnChannel)?.name ?? "" } : null}
         onreturn={(id) => void app.goVia(id)} />{/if}
-      {#if app.taskboard.channelId !== null && !app.readonly}<TaskPanel {app} />{:else if app.boardOpen && !app.readonly}<BoardPanel {app} />{/if}
+      <!-- board, task board and Ruumble in a box: one pane beside the floor plan, the tabs in the outer wall -->
+      <Sidebar {app} />
     </div>
     {#if app.care}<CareDialog {app} />{/if}
     {#if app.keysOpen}<KeysDialog {app} />{/if}
@@ -210,8 +218,6 @@
       {#if editing}<RoomEditDialog {app} channel={editing} kind={spaceKind(building, editing.id)} />{/if}
     {/if}
     {#if app.overviewOpen && building}<BuildingOverview {app} {building} />{/if}
-    <!-- Ruumble in a box (#10): the room's log inside Ruumble Client, the quiet words wherever one is paired -->
-    {#if app.me || app.desk.available}<ChatPanel {app} />{/if}
     {#if app.me}
       <ChatToast {app} />
       {#if app.tube.panel}<TubePanel {app} />{:else}<TubeToast {app} />{/if}
@@ -224,6 +230,10 @@
   {:else if app.notice}
     <div class="toast" role="alert">
       {app.notice.text}
+      {#if app.notice.action}
+        {@const action = app.notice.action}
+        <button type="button" class="act" onclick={() => { action.run(); app.dismissNotice(); }}>{action.label}</button>
+      {/if}
       <button type="button" aria-label={t().screens.dismissNotice} onclick={() => app.dismissNotice()}>×</button>
     </div>
   {/if}
@@ -241,11 +251,13 @@
   }
 
   /* floor with 1–2 rooms: floor plan and board share the width */
-  .plan.few :global(.floorplan), .plan.few :global(.board), .plan.few :global(#taskboard-panel) { flex: 1 1 0; width: auto; min-width: 340px; }
+  .plan.few :global(.floorplan), .plan.few :global(.sidebar) { flex: 1 1 0; min-width: 340px; }
+  .plan.few :global(.sidebar .pane) { flex: 1; width: auto; }
 
   /* floor plan: walls = 4 px dark blue as gap */
   .app { --plan-min-height: calc(var(--room-min-top) + var(--corridor-height) + var(--room-min-bottom) + 4 * var(--wall)); }
   .plan {
+    --corridor-tabs-width: 26px;
     position: relative; flex: 1 1 auto; min-height: var(--plan-min-height); padding: var(--wall); background: var(--color-wall);
     display: flex; gap: var(--wall); box-shadow: var(--plan-frame, none);
   }
@@ -267,4 +279,11 @@
     padding: 12px 16px; border-radius: var(--radius-md); background: var(--color-ink); color: var(--color-paper); font-size: 15px;
   }
   .toast button { border: 0; background: transparent; color: var(--color-paper); font-size: 20px; cursor: pointer; min-width: 44px; min-height: 44px; }
+  /* one action beside the text (#38: "Open folder"): an outlined button on the dark notice */
+  .toast .act {
+    flex: none; padding: 0 14px; border: 1px solid var(--color-plate-muted); border-radius: var(--radius-md); font: inherit; font-size: 14px; font-weight: 700;
+    white-space: nowrap;
+  }
+  .toast .act:hover { background: rgb(255 255 255 / 0.12); }
+  .toast button:focus-visible { outline: 3px solid var(--color-sky); outline-offset: 2px; }
 </style>

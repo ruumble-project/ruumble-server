@@ -22,7 +22,8 @@ import { TaskBoardState } from "./taskboard/state.svelte.ts";
 import { returnChannelOf } from "./model/cafeteria.ts";
 import { equipmentOf } from "./taskboard/model.ts";
 
-export type Notice = { text: string };
+/** a notice at the bottom of the page; `action`: one button beside its text, e.g. "Open folder" (#38) */
+export type Notice = { text: string; action?: { label: string; run: () => void } };
 
 const CLIENT_UPDATE_SEEN_KEY = "ruumble.clientUpdateSeen";
 function readClientUpdateSeen(): string | null {
@@ -77,10 +78,15 @@ export type CareView = { kind: "room"; value: RoomCare } | { kind: "floor"; valu
 /** a nudge for the own user stays longer than other notices: whoever was away from the screen should still see it */
 const NUDGE_NOTICE_MS = 30_000;
 const CUE_MS = 4000;
+/** a received file: long enough to read where it went and reach "Open folder" (#38) */
+const FETCHED_MS = 12_000;
 
 /** per room: creation time of the newest post the user has seen on its board (only in this browser) */
 const SEEN_KEY = "ruumble.boardSeen";
 /** view of the board, only in this browser: floating over the floor plan instead of its own column; compact posts */
+/** the tabs of the sidebar, in their order at the building's outer wall */
+export type SidebarTab = "board" | "tasks" | "box";
+
 const FLOATING_KEY = "ruumble.boardFloating";
 const COMPACT_KEY = "ruumble.boardCompact";
 
@@ -146,7 +152,8 @@ export class RuumbleState {
   returnChannel = $state<number | null>(null);
   /** the dialog for the notices of this browser (ADR-0023) */
   noticesOpen = $state(false);
-  /** the board floats over the floor plan (remembered per browser); its side is chosen by the floor plan (model/float.ts) */
+  /** the sidebar (board, task board, Ruumble in a box) floats over the floor plan (remembered per browser); its side,
+   *  with the row of tabs at the building's outer wall, is chosen by the floor plan (model/float.ts) */
   boardFloating = $state(readFlag(FLOATING_KEY));
   boardSide = $state<BoardSide>("right");
   /** compact posts: one line each, attachments and code as small placeholders (remembered per browser) */
@@ -186,6 +193,12 @@ export class RuumbleState {
   /** largest attachment the service takes (building maintenance), known once a board was loaded */
   maxFileBytes = $derived(this.board?.maxFileBytes ?? BOARD_LIMITS.fileBytes);
 
+  /**
+   * The cafeteria is a quiet room: while it is on screen or one sits in it, there is no sidebar (board, task board,
+   * Ruumble in a box), no quiet word and no message popping up; what arrives waits as unread for later.
+   */
+  inCafeteria = $derived(this.floor?.lobby === true || this.building?.lobby.isSelf === true);
+
   /** Without an own user everything is read-only. */
   readonly = $derived(!this.snapshot?.self);
 
@@ -213,6 +226,11 @@ export class RuumbleState {
         if (!seen || !this.notices.foreground()) this.notices.notify("message", name, text);
       },
       room: () => this.desk.available,
+      opened: () => {
+        this.boardOpen = false;
+        this.taskboard.close();
+      },
+      quiet: () => this.inCafeteria,
     });
     this.desk.onListenRefused = (channel, reason) => {
       const name = this.snapshot?.channels.find((c) => c.id === channel)?.name ?? "";
@@ -226,7 +244,20 @@ export class RuumbleState {
       notice: (text) => this.setNotice({ text }),
       download: startDownload,
       arrived: (name) => this.notices.notify("parcel-to-me", name),
+      fetched: (name, ok) => this.setNotice({ text: ok ? t().tube.arrived(name) : t().tube.incomplete(name) }, FETCHED_MS),
+      clientReports: () => this.desk.reportsDownloads,
     });
+    // Ruumble Client: a received file with its folder and "Open folder" (#38); board files and exports say nothing
+    this.desk.onDownloaded = (d) => {
+      const name = this.tube.claim(d.url);
+      if (name === null) return;
+      this.setNotice(
+        d.ok
+          ? { text: t().tube.savedIn(d.name, d.folder), action: { label: t().tube.openFolder, run: () => this.desk.openFolder(d.path) } }
+          : { text: t().tube.incomplete(name || d.name) },
+        FETCHED_MS,
+      );
+    };
   }
 
   start(): void {
@@ -380,9 +411,11 @@ export class RuumbleState {
   // ---------------------------------------------------------------- Board
 
   toggleBoard(): void {
+    if (!this.boardOpen && this.inCafeteria) return;
     this.boardOpen = !this.boardOpen;
     if (this.boardOpen) {
-      this.taskboard.close(); // one sidebar at a time
+      this.taskboard.close(); // one tab of the sidebar at a time
+      this.chat.closePanel();
       const b = this.board;
       const seenAt = b && b.channelId === this.me?.channel ? this.boardSeen[String(b.channelId)] : undefined;
       this.boardRevealed = b && seenAt !== undefined ? unseenPosts(b.posts, seenAt).map((p) => p.id) : [];
@@ -395,11 +428,37 @@ export class RuumbleState {
     this.boardOpen = false;
   }
 
+  /** into the cafeteria: whatever the sidebar shows closes (it is a quiet room), and stays closed on the way out */
+  closeSidebar(): void {
+    this.boardOpen = false;
+    this.taskboard.close();
+    this.chat.closePanel();
+  }
+
   /** the sidebar of a task board (#29), in place of the board; a second click closes it */
   toggleTaskBoard(channelId: number): void {
     if (this.taskboard.channelId === channelId) return this.taskboard.close();
-    this.boardOpen = false; // one sidebar at a time
+    if (this.inCafeteria) return;
+    this.boardOpen = false; // one tab of the sidebar at a time
+    this.chat.closePanel();
     void this.taskboard.open(channelId);
+  }
+
+  /** the tab of the sidebar in view (board, task board, Ruumble in a box); null while it is closed */
+  get sidebarTab(): SidebarTab | null {
+    if (this.inCafeteria) return null;
+    if (this.taskboard.channelId !== null && !this.readonly) return "tasks";
+    if (this.boardOpen && !this.readonly) return "board";
+    if (this.chat.panel === "open" && (this.me || this.desk.available)) return "box";
+    return null;
+  }
+
+  /** a tab of the sidebar clicked: the one in view closes the sidebar, another one comes to the front */
+  showTab(tab: SidebarTab): void {
+    if (tab === "board") this.toggleBoard();
+    else if (tab === "box") this.chat.toggle();
+    else if (this.sidebarTab === "tasks") this.taskboard.close();
+    else this.toggleOwnTaskBoard();
   }
 
   /** the channel of the own place when it has a task board (a room or a corridor), for the H key (#29); else null */
@@ -412,6 +471,7 @@ export class RuumbleState {
 
   /** the H key: the own room's task board in the sidebar, or a short note when the place has none */
   toggleOwnTaskBoard(): void {
+    if (this.inCafeteria) return;
     const ch = this.ownTaskBoard;
     if (ch === null) return this.setNotice({ text: t().taskboard.noneHere });
     this.toggleTaskBoard(ch);
@@ -945,6 +1005,7 @@ export class RuumbleState {
   private onSnapshot(s: Snapshot): void {
     for (const name of entrants(this.snapshot, s)) this.notices.notify("entered", name);
     this.returnChannel = returnChannelOf(this.snapshot, s, this.returnChannel);
+    const before = this.snapshot?.users.find((u) => u.session === this.snapshot?.self?.session)?.channel ?? null;
     this.snapshot = s;
     this.taskboard.observe(s);
     this.chat.identify(s.users.find((u) => u.session === s.self?.session)?.person ?? null);
@@ -952,6 +1013,12 @@ export class RuumbleState {
     // room changed: the sidebar always shows the board of the current room; closed, the toggle counts its unseen posts
     const channel = s.users.find((u) => u.session === s.self?.session)?.channel ?? null;
     if (channel !== this.boardChannel) void this.loadBoard();
+    // moved with a task board open: it follows to the new room (#37), or closes where the room has none
+    if (before !== null && channel !== before && this.taskboard.channelId !== null && this.taskboard.channelId !== channel) {
+      const own = this.ownTaskBoard;
+      if (own !== null && !this.inCafeteria) void this.taskboard.open(own);
+      else this.taskboard.close();
+    }
     // The talking state is reported by the own client (only for what is audible, ADR-0005), which also ends it
     // with “passive”. Do not filter by the snapshot: the client hears new users earlier than polling shows them.
     // Only those who left the server are removed, and everything when self-deafened.

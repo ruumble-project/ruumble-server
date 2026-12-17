@@ -192,18 +192,6 @@ export function splitRows<T>(rooms: readonly T[]): { top: T[]; bottom: T[] } {
 }
 
 /**
- * Where the own user is on the shown floor plan: a room in the "top" or "bottom" row or the "corridor"; null on
- * another floor, on an open floor or without a floor. Ruumble in a box keeps clear of it (#10).
- */
-export function ownBand(floor: Floor | null): "top" | "bottom" | "corridor" | null {
-  if (!floor?.rooms.length) return null;
-  const { top, bottom } = splitRows(floor.rooms);
-  if (top.some((r) => r.isSelf)) return "top";
-  if (bottom.some((r) => r.isSelf)) return "bottom";
-  return floor.corridor.isSelf ? "corridor" : null;
-}
-
-/**
  * Width of the floor plan's rows relative to the visible width: 1 up to ROOMS_IN_VIEW rooms per row,
  * beyond that it grows so that on average ROOMS_IN_VIEW rooms are in view, and the plan scrolls sideways.
  */
