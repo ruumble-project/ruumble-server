@@ -4,11 +4,12 @@ Ruumble's own source code is under the [BSD-3-Clause license](LICENSE). The dist
 
 ## Docker image (service and web UI)
 
-The service uses **Ice for JavaScript** (GPL-2.0), so the Docker image as a combined work is distributed under **GPL-2.0** (ADR-0006). The corresponding source code is this repository at the release tag. This does not change the license of the web UI or the plugin.
+The Docker image is distributed under **BSD-3-Clause**, like Ruumble's own code. (Until 0.43 the service used Ice for JavaScript, GPL-2.0, and the image was GPL-2.0 as a whole, ADR-0006; since 0.50 it talks to Ruumble Foundation over ConnectRPC.)
 
 | Component | License | Where |
 |---|---|---|
-| [Ice for JavaScript](https://github.com/zeroc-ice/ice) (ZeroC) | GPL-2.0 | service |
+| [ConnectRPC for Node](https://connectrpc.com/) (`@connectrpc/connect`, `@connectrpc/connect-node`) | Apache-2.0 | service |
+| [Protobuf-ES](https://github.com/bufbuild/protobuf-es) (`@bufbuild/protobuf`) | Apache-2.0 | service |
 | [Fastify](https://fastify.dev/), `@fastify/static`, `@fastify/websocket` and their dependencies | MIT, ISC, BSD-3-Clause, BlueOak-1.0.0 | service |
 | [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) | MIT | service |
 | [SQLite](https://sqlite.org/) (bundled with better-sqlite3) | Public domain | service |

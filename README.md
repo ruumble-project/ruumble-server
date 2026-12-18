@@ -16,15 +16,15 @@ The service, the web UI and the Mumble plugin of **Ruumble**, which shows a [Mum
   2. Connect to the server: the plugin opens your browser with a pairing link.
   3. From then on, open Ruumble at its address. That's it.
 
-**As a server operator** (Docker; details and the setup next to an existing Mumble container in the [operations guide](docs/operations.md)), a new Mumble server with Ruumble, in an empty folder:
+**As a server operator** (Docker; details, and moving from a Murmur server, in the [operations guide](docs/operations.md)), a new server with Ruumble Foundation (the voice server Mumble clients connect to) and Ruumble, in an empty folder:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/ruumble-project/ruumble-server/main/deploy/compose/mumble-with-ruumble.docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/ruumble-project/ruumble-server/main/deploy/compose/foundation-with-ruumble.docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/ruumble-project/ruumble-server/main/deploy/compose/setup.sh
 sh setup.sh && docker compose up -d
 ```
 
-Then add the line `setup.sh` prints, e.g. `ruumble: http://192.168.1.10:64080`, to the description of the root channel in Mumble. That is how Ruumble Client and the plugins find Ruumble.
+Then follow the steps `setup.sh` prints: put your certificate hash into the admins file, and add the line `ruumble: http://192.168.1.10:64080` (with your address) to the description of the root channel in Mumble. That is how Ruumble Client and the plugins find Ruumble.
 
 ## Releases and what's new
 
@@ -40,10 +40,10 @@ Server and client have their own version numbers; any client works with older an
 
 | | |
 |---|---|
-| Mumble server | 1.5 or newer, with Ice enabled (tested: 1.5.735, 1.6.870) |
+| Voice server | [Ruumble Foundation](https://github.com/ruumble-project/ruumble-foundation), the project's Mumble-compatible server; a Murmur 1.5 server moves over with [docs/operations/from-murmur.md](docs/operations/from-murmur.md) |
 | Ruumble Client | Linux (x86_64) |
-| Mumble client with the plugin | 1.4 or newer on **Linux** (x86_64) or **Windows** (x64); one plugin file for both. No macOS plugin yet. |
-| Service | Docker, network access to the Mumble server's Ice port |
+| Mumble client with the plugin | 1.5 or newer on **Linux** (x86_64) or **Windows** (x64); one plugin file for both. No macOS plugin yet. |
+| Service | Docker, on the same machine as its foundation node (it talks to it over a Unix socket) |
 | Browser | a current Firefox, Chrome or Edge |
 
 ---
@@ -57,13 +57,14 @@ Server and client have their own version numbers; any client works with older an
 ### How it works
 
 ```
-Browser ──http(s)──▶ Ruumble service ──Ice (read-only)──▶ Mumble server
-                          ▲
-                          │ WebSocket (outgoing)
-                     Ruumble plugin ──plugin API──▶ Mumble client (audio unchanged)
+Browser ──http(s)──▶ Ruumble service ──Unix socket──▶ Ruumble Foundation (voice server)
+                          ▲                               ▲
+                          │ WebSocket (outgoing)          │ Mumble protocol, audio
+                     Ruumble plugin ──plugin API──▶ Mumble client
 ```
 
-- The **service** (`bridge/`) reads the channel tree and user state via Ice, **read-only**. It serves the web UI, forwards commands to the plugin and stores the boards.
+- **Ruumble Foundation** ([ruumble-project/ruumble-foundation](https://github.com/ruumble-project/ruumble-foundation)) is the voice server Mumble clients connect to. It keeps all stored data: channels, permissions, users, the boards and the paired browsers.
+- The **service** (`bridge/`) gets the channel tree, everyone's state and permissions from its foundation node over a Unix socket. It serves the web UI, forwards commands to the plugin and keeps the boards in the foundation.
 - The **plugin** (`plugin/`) tells the service who you are and when you talk, and carries out moves, mute and deafen in your own client. It only opens an outgoing connection.
 - The **web UI** (`web/`, Svelte) derives the building from the channel tree.
 - **Ruumble Client** ([ruumble-project/ruumble-client](https://github.com/ruumble-project/ruumble-client)) is a Mumble 1.6 client with the plugin's core built in and the web UI as its whole window; it keeps its settings and certificate apart from an installed official Mumble. Building it and native packages: see that repo.
@@ -74,7 +75,7 @@ Browser ──http(s)──▶ Ruumble service ──Ice (read-only)──▶ Mu
 | For | Guide |
 |---|---|
 | Users | [docs/user-guide.md](docs/user-guide.md): install the plugin, pair, use Ruumble |
-| Operators | [docs/operations.md](docs/operations.md): set up Ruumble next to a Mumble server; from there HTTPS, backups and updates, troubleshooting |
+| Operators | [docs/operations.md](docs/operations.md): set up Ruumble Foundation and Ruumble, or move from Murmur; from there HTTPS, backups and updates, troubleshooting |
 | Developers | [docs/development.md](docs/development.md): build, test · [docs/releasing.md](docs/releasing.md): publishing a release and the "What's new" page |
 | Everyone | [CHANGELOG.md](CHANGELOG.md), [features and plans](docs/features.md), [Mumble interfaces used](docs/mumble-interfaces.md) |
 
@@ -92,6 +93,6 @@ The Ruumble icon for portals, dashboards and bookmarks: [ruumble-icons.zip](http
 
 [BSD-3-Clause](LICENSE). The files in `third_party/mumble/` are under Mumble's BSD-3 license (© The Mumble Developers).
 
-The service uses Ice for JavaScript (GPL-2.0), so the distributed Docker image is GPL-2.0 as a whole (ADR-0006). This does not apply to the web UI or the plugin. Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The Docker image is BSD-3-Clause too (until 0.43 it was GPL-2.0 as a whole because of Ice for JavaScript, ADR-0006). Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Ruumble is not affiliated with or endorsed by the Mumble project.

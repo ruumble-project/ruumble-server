@@ -32,7 +32,7 @@ Servers that update automatically (e.g. Watchtower on `latest` or `<major>.<mino
 | What | Where | Changed by |
 |---|---|---|
 | Service and web UI (one shared version) | `bridge/package.json`, `web/package.json` | `tools/release.sh` |
-| Image tag in templates and docs | `deploy/compose/ruumble.docker-compose.yml`, `deploy/compose/mumble-with-ruumble.docker-compose.yml`, `docs/operations.md`, `docs/operations/maintenance.md` | `tools/release.sh` |
+| Image tag in templates and docs | `deploy/compose/ruumble.docker-compose.yml`, `deploy/compose/foundation-with-ruumble.docker-compose.yml`, `docs/operations.md`, `docs/operations/maintenance.md` | `tools/release.sh` |
 | Changelog section `## [<version>] - <date>` and its link reference | `CHANGELOG.md` | `tools/release.sh` |
 | Plugin | `plugin/CMakeLists.txt`, `project(ruumble_plugin VERSION x.y.z)` | by hand, only when the plugin changed |
 

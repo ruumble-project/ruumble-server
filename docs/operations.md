@@ -1,103 +1,81 @@
 # Setting up Ruumble
 
-Ruumble has two parts: a small **service** (one Docker container) that runs next to your Mumble server and serves the web UI, and a **plugin** that users install in their Mumble client. This page sets up the service. It takes about 10 minutes; you need Docker with Compose and admin rights on the Mumble server.
+Ruumble has two parts on the server and one on the users' computers:
 
-Mumble itself stays unchanged: the service only reads the server through its Ice interface.
+- **Ruumble Foundation** is the voice server. Mumble clients connect to it like to any Mumble server. It is written by the Ruumble project, speaks Mumble's protocol and keeps all stored data: channels, permissions, registered users, the boards and the paired browsers.
+- **The Ruumble service** (one Docker container) runs next to it and serves the web UI. It talks to its foundation node over a Unix socket.
+- **The plugin** is what users install in their Mumble client. It tells the service who they are and carries out moves, mute and deafen in their own client.
+
+This page sets up both server parts. It takes about 10 minutes.
 
 ## Requirements
 
-- **Mumble server 1.5 or newer.** This page assumes the official Docker image `mumblevoip/mumble-server`; for a server installed from a package see [Mumble without Docker](operations/mumble.md#mumble-without-docker).
-- **Docker with Compose**, on the same machine as the Mumble server.
-- The users' computers can reach the server (browser and plugin), and they use the Mumble client 1.4 or newer on **Linux** (x86_64) or **Windows** (x64).
+- **Docker with Compose** on the server.
+- The users' computers can reach the server: port 64738 (TCP and UDP) for Mumble, port 64080 for the browser and the plugin.
+- **Mumble clients 1.5 or newer.** The foundation refuses older ones. The plugin runs on **Linux** (x86_64) and **Windows** (x64); Ruumble Client is a Mumble client with Ruumble built in, for Linux.
 
-Tested with Mumble server 1.5.735 and 1.6.870, and Mumble clients 1.4 to 1.5 on Fedora, Ubuntu, Debian and Windows.
+## New setup
 
-## New Mumble server
-
-For a fresh setup, the Mumble server and Ruumble start together from one Compose file that needs no edits. In an empty folder:
+The foundation and Ruumble start together from one Compose file that needs no edits. In an empty folder:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/ruumble-project/ruumble-server/main/deploy/compose/mumble-with-ruumble.docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/ruumble-project/ruumble-server/main/deploy/compose/foundation-with-ruumble.docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/ruumble-project/ruumble-server/main/deploy/compose/setup.sh
 sh setup.sh && docker compose up -d
 ```
 
-`setup.sh` creates the two Ice secrets and prints the line for the next step. Continue with [Tell the plugins where Ruumble is](#tell-the-plugins-where-ruumble-is).
+`setup.sh` copies the template to `docker-compose.yml`, creates the folder `config/` with an empty admins file `config/admins.txt` and prints the next steps. The Compose file starts two containers:
 
-## Existing Mumble container
+- `ruumble-foundation` from `ghcr.io/ruumble-project/ruumble-foundation:0.1.1`, with Mumble's port 64738 published and its data in the volume `foundation-data`,
+- `ruumble` from `ghcr.io/ruumble-project/ruumble:0.50.0`, with the web UI on port 64080. It reaches the foundation through the socket in the shared volume `foundation-run`.
 
-If your Mumble container is already in use, back up its data first: `docker cp mumble-server:/data/. <backup-dir>/mumble-data/`. If the data lives in an anonymous volume, move it into a named volume before running `docker compose down` (see [Mumble tips](operations/mumble.md#back-up-before-you-start)).
+### Make yourself an admin
 
-### 1. Enable Ice in Mumble
+A new foundation has Mumble's default permissions: everyone may enter and speak, the group `admin` on the root channel may do everything, and nobody is in it yet. The admins file names the people who have every permission everywhere, by the hash of their Mumble certificate:
 
-Next to Mumble's Compose file, create two secrets:
+1. Connect to the server with Mumble (port 64738) and accept its certificate once.
+2. In Mumble, open the user information of yourself (right-click your name → User Information) and copy the **certificate hash**.
+3. Put it into `config/admins.txt`, one hash per line, then:
 
-```sh
-mkdir -p secrets && chmod 700 secrets
-openssl rand -hex 24 > secrets/ice_read
-openssl rand -hex 24 > secrets/ice_write
-chmod 644 secrets/*
-```
+   ```sh
+   docker compose restart foundation
+   ```
 
-<details>
-<summary>Why two secrets, and why these permissions?</summary>
+With every permission you can create channels, set permissions and register users with Mumble's own dialogs. For everyday care, put the people who look after the building into the `admin` group instead ([who is an admin in Ruumble](operations/mumble.md#admins-in-ruumble)).
 
-Ice has a read and a write secret. Ruumble only ever gets the read secret, so it can never change the Mumble server; the write secret stays with you. The files must be readable for the containers (Ruumble runs as an unprivileged user), while the `secrets` folder keeps other users on the machine out.
-</details>
+Continue with [Tell the plugins where Ruumble is](#tell-the-plugins-where-ruumble-is).
 
-Add this to the Mumble service in its Compose file (a complete example: [`deploy/compose/mumble.docker-compose.yml`](../deploy/compose/mumble.docker-compose.yml)):
+## Coming from Murmur
 
-```yaml
-services:
-  mumble-server:
-    # … your existing settings …
-    environment:
-      MUMBLE_CONFIG_ICE: '"tcp -h 0.0.0.0 -p 6502"'
-    secrets:
-      - { source: ice_read, target: MUMBLE_CONFIG_ICESECRETREAD }
-      - { source: ice_write, target: MUMBLE_CONFIG_ICESECRETWRITE }
-    networks: [mumble-network]
+A Murmur (Mumble server) 1.5 with its channels, permissions, registered users and avatars, and a Ruumble 0.43 or older that read it through Ice, move over to the foundation: see [Coming from Murmur](operations/from-murmur.md).
 
-secrets:
-  ice_read: { file: ./secrets/ice_read }
-  ice_write: { file: ./secrets/ice_write }
+## Ruumble next to a foundation node that runs on its own
 
-networks:
-  mumble-network: { name: mumble-network }
-```
+If the foundation runs from its own Compose file or as a cluster node, start Ruumble from [`deploy/compose/ruumble.docker-compose.yml`](../deploy/compose/ruumble.docker-compose.yml). The service needs two things to reach the node's socket:
 
-Restart Mumble with `docker compose up -d`. Do **not** publish port 6502: Ruumble reaches Ice through the Docker network `mumble-network`.
-
-### 2. Start Ruumble
-
-In a folder next to Mumble's (e.g. `ruumble/` beside `mumble/`), save this as `docker-compose.yml` and run `docker compose up -d`:
+- **The folder that holds the socket**, mounted at `/run/ruumble`. That is the folder of the node's `-api` flag (the template's `-api=/run/ruumble/foundation.sock`): a host folder or the node's named volume.
+- **The group 65532**: the socket is readable and writable for the foundation's user and group only, so the service's container joins the group with `group_add`.
 
 ```yaml
 services:
   ruumble:
-    image: ghcr.io/ruumble-project/ruumble:0.43.0
+    image: ghcr.io/ruumble-project/ruumble:0.50.0
     container_name: ruumble
     restart: unless-stopped
+    group_add: ["65532"]
     environment:
-      ICE_HOST: mumble-server                    # name of the Mumble container
-      ICE_SECRET_READ_FILE: /run/secrets/ice_read
+      FOUNDATION_SOCKET: /run/ruumble/foundation.sock
       ADDRESS_CHECK: enforce
-    secrets: [ice_read]
-    volumes: [ruumble-data:/data]
-    networks: [mumble-network]
+    volumes:
+      - ruumble-data:/data
+      - /opt/ruumble-foundation/run:/run/ruumble   # the folder of the node's foundation.sock
     ports: ["64080:64080"]
-
-secrets:
-  ice_read: { file: ../mumble/secrets/ice_read } # the read secret from step 1
 
 volumes:
   ruumble-data: { name: ruumble-data }
-
-networks:
-  mumble-network: { external: true }
 ```
 
-A commented version with the HTTPS options: [`deploy/compose/ruumble.docker-compose.yml`](../deploy/compose/ruumble.docker-compose.yml).
+The template also has the HTTPS options as comments. Every foundation node that serves clients gets its own Ruumble service. All settings: [configuration reference](operations/reference.md).
 
 ## Tell the plugins where Ruumble is
 
@@ -107,15 +85,15 @@ The plugin finds the service through the description of the **root channel** (th
 ruumble: http://192.168.1.10:64080
 ```
 
-Keep the whole description short, **under 128 characters**. Otherwise users only receive it after hovering over the top channel once ([why](operations/troubleshooting.md#root-channel-description)).
+The foundation sends the description to every client in full, so it may say more; keep the `ruumble:` line on a line of its own ([details](operations/troubleshooting.md#root-channel-description)).
 
 ## Check and invite users
 
 ```sh
-curl http://192.168.1.10:64080/healthz      # → {"ice":"ok",…}
+curl http://192.168.1.10:64080/healthz      # → {"foundation":"ok",…}
 ```
 
-Then send users to `http://192.168.1.10:64080`. The page offers the plugin for download, and the [user guide](user-guide.md) explains the rest.
+The answer is `503` while the service cannot reach its foundation node, or while the node is outside the majority of its cluster. Then send users to `http://192.168.1.10:64080`. The page offers the plugin for download, and the [user guide](user-guide.md) explains the rest.
 
 > **Plain HTTP belongs in a LAN or VPN.** The templates publish port 64080 on all network interfaces; on a server with a public address, bind it to the LAN or VPN address instead: `ports: ["192.168.1.10:64080:64080"]`. Ruumble may be reachable from the internet, but only through an HTTPS reverse proxy, and whoever exposes it is responsible for securing it: see [HTTPS → On the internet](operations/https.md#on-the-internet).
 
@@ -123,8 +101,9 @@ Then send users to `http://192.168.1.10:64080`. The page offers the plugin for d
 
 | Page | Content |
 |---|---|
+| [Coming from Murmur](operations/from-murmur.md) | Move a Murmur server and an older Ruumble to the foundation: channels, users, certificate, boards, pairings |
 | [HTTPS](operations/https.md) | Ruumble behind a reverse proxy with a certificate; needed for installing it as an app |
-| [Backup and updates](operations/maintenance.md) | Back up the board, update, roll back, remove, build the image yourself |
+| [Backup and updates](operations/maintenance.md) | Back up the foundation's data, update, roll back, remove, build the image yourself |
 | [Troubleshooting](operations/troubleshooting.md) | Typical problems with their log messages |
-| [Mumble tips](operations/mumble.md) | Mumble without Docker, welcome message with a link, order of floors and rooms, who is an admin in Ruumble (care and maintenance), upgrading Mumble |
-| [Configuration reference](operations/reference.md) | All settings of the container |
+| [Mumble tips](operations/mumble.md) | Welcome message with a link, order of floors and rooms, who is an admin in Ruumble (care and maintenance) |
+| [Configuration reference](operations/reference.md) | All settings of the Ruumble container and the foundation's flags |

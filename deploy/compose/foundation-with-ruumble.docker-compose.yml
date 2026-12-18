@@ -1,0 +1,57 @@
+# Ruumble Foundation (the voice server Mumble clients connect to) and Ruumble (the building in the browser) in one
+# Compose file, for a new setup (https://github.com/ruumble-project/ruumble-server).
+# In this folder: ./setup.sh, then docker compose up -d. Guide: docs/operations.md
+# Last step: add a line "ruumble: http://<address of this server>:64080" to the description of the root channel.
+services:
+    foundation:
+        image: ghcr.io/ruumble-project/ruumble-foundation:0.1.1
+        container_name: ruumble-foundation
+        restart: unless-stopped
+        # a planned stop drains first: clients get a notice and are sent away in order
+        stop_grace_period: 20s
+        command:
+            - -listen=:64738
+            - -data=/data
+            - -api=/run/ruumble/foundation.sock
+            # who has every permission (create channels, set ACLs, register users): certificate hashes, see setup.sh
+            - -admins=/config/admins.txt
+            # optional: a password for people who are not registered (one line in the file)
+            # - -password-file=/config/password
+            # optional: your own certificate (e.g. Let's Encrypt); without it the node makes one and keeps it in /data
+            # - -cert=/config/cert.pem
+            # - -key=/config/key.pem
+        volumes:
+            - foundation-data:/data
+            - foundation-run:/run/ruumble
+            - ./config:/config:ro
+        ports:
+            - 64738:64738
+            - 64738:64738/udp
+
+    ruumble:
+        image: ghcr.io/ruumble-project/ruumble:0.50.0
+        container_name: ruumble
+        restart: unless-stopped
+        depends_on:
+            - foundation
+        # the foundation's socket is readable and writable for its group 65532 only
+        group_add:
+            - "65532"
+        environment:
+            FOUNDATION_SOCKET: /run/ruumble/foundation.sock
+            ADDRESS_CHECK: enforce
+        volumes:
+            - ruumble-data:/data
+            - foundation-run:/run/ruumble
+        ports:
+            # Plain HTTP belongs in a LAN or VPN (the internet only through HTTPS): on a server with a public address,
+            # bind it to the LAN/VPN address instead, e.g. "192.168.1.10:64080:64080"
+            - 64080:64080
+
+volumes:
+    foundation-data:
+        name: foundation-data
+    foundation-run:
+        name: foundation-run
+    ruumble-data:
+        name: ruumble-data

@@ -24,3 +24,4 @@ Current state (code):
 - WebSocket in the service runs via `@fastify/websocket` (built on `ws`).
 - The shared types are defined as zod schemas in `protocol/src/index.ts`; `protocol/scripts/gen-schema.ts` generates `protocol/schema/protocol.schema.json` from them.
 - The plugin fetches nlohmann/json 3.12.0 and IXWebSocket v12.0.1 via FetchContent.
+- (2026-12-18, site office ADR-0038) Ice is gone since 0.50: the service talks to Ruumble Foundation over ConnectRPC (Apache-2.0), so the Docker image is BSD-3-Clause like the code; `THIRD_PARTY_NOTICES.md` and the image label say so.

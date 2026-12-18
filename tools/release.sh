@@ -28,7 +28,7 @@ done
 
 # image tag in the templates and docs (release.yml checks the same list)
 IMAGE=ghcr.io/ruumble-project/ruumble
-IMAGE_FILES=(deploy/compose/ruumble.docker-compose.yml deploy/compose/mumble-with-ruumble.docker-compose.yml docs/operations.md docs/operations/maintenance.md)
+IMAGE_FILES=(deploy/compose/ruumble.docker-compose.yml deploy/compose/foundation-with-ruumble.docker-compose.yml docs/operations.md docs/operations/maintenance.md)
 for f in "${IMAGE_FILES[@]}"; do
   sed -i -E "s#ghcr\.io/[a-z0-9-]+/ruumble:[0-9]+\.[0-9]+\.[0-9]+#$IMAGE:$version#g" "$f"
   grep -q "$IMAGE:$version" "$f" || die "$f names no image tag"

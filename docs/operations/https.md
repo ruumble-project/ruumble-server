@@ -22,7 +22,7 @@ Example: Nginx Proxy Manager, address `ruumble.example.com`.
 1. **DNS:** `ruumble.example.com` points to the proxy, e.g. via a local DNS entry or a public record with the private IP.
 2. **Proxy host:** forward to `ruumble:64080`. The Ruumble container must be in a network the proxy can reach: add the proxy's network to `networks` of the Ruumble service. Enable **Websockets Support** (otherwise `/ws/*` fails), request the certificate with a DNS challenge and enable **Force SSL**. Board uploads go up to the largest file set in the building maintenance (10 MB by default, at most 100 MB): if they fail with `413`, add `client_max_body_size 110m;` in the proxy host's Advanced tab (or a little above the largest file you allow).
 3. **Ruumble:** set `TRUST_PROXY` to the proxy's address or the CIDR range of its Docker network (`docker network inspect <network>` shows it, e.g. `"172.18.0.0/16"`) and `ADDRESS_CHECK: warn` (the commented lines in [`ruumble.docker-compose.yml`](../../deploy/compose/ruumble.docker-compose.yml)). `"true"` works too, but then anyone who reaches the port directly can claim any address. Pairing links then use `https` from the proxy's `X-Forwarded-Proto` header; Nginx Proxy Manager sends it. With a proxy that does not, also set `PUBLIC_URL: https://ruumble.example.com`. Remove the port binding `64080:64080`, unless plain HTTP should stay available (see below). The web UI only accepts changing requests from its own address: if the proxy does not pass the original `Host` (or `X-Forwarded-Host`), set `PUBLIC_URL`.
-4. **Root channel description:** change the line to `ruumble: https://ruumble.example.com`, and the link in the Mumble welcome message, if you have one. Users who set a fixed `bridgeUrl` in their `plugin.json` change it too.
+4. **Root channel description:** change the line to `ruumble: https://ruumble.example.com`, and the link in the welcome message (the foundation's `-welcome`), if you have one. Users who set a fixed `bridgeUrl` in their `plugin.json` change it too.
 5. **Pair again:** browsers are paired per address, so every browser pairs once more: on the "not paired" page with **Pair this browser** and the code from the Mumble log.
 6. **Check:** `curl https://ruumble.example.com/healthz`, then open the web UI; the browser's developer tools show the WebSocket as `wss://…/ws/ui`.
 
@@ -37,15 +37,15 @@ Ruumble compares the network address of the plugin with the address Mumble sees 
 Ruumble may be reachable from the internet, e.g. so that people can use it from home or on the road. Whoever exposes an instance is responsible for securing it.
 
 **What Ruumble protects itself** ([ADR-0017](../decisions/0017-threat-model-after-board-and-care.md)):
-- Without pairing there is no data: strangers get the static web UI and nothing else. Pairing needs a Mumble client with the plugin, connected to your Mumble server. Keep `PREVIEW` off (the default), or anyone sees the building.
+- Without pairing there is no data: strangers get the static web UI and nothing else. Pairing needs a Mumble client with the plugin, connected to your server. Keep `PREVIEW` off (the default), or anyone sees the building.
 - A connected plugin cannot be replaced from another address, every new browser key is announced in its owner's Mumble log, and only Ruumble's own pages may use the login cookie.
-- Ice stays inside the Docker network; the service holds only the read secret.
+- The foundation's API socket is never on the network: only containers in its group 65532 that mount its folder reach it.
 
 **What you do:**
 1. **Only HTTPS from outside.** Publish the reverse proxy, never port 64080: bind it to the LAN address or remove it ([steps](#steps)). In Nginx Proxy Manager enable **Force SSL** and **HSTS**.
 2. **`TRUST_PROXY` set to the proxy's address**, not `"true"`, so nobody can fake their address through `X-Forwarded-For`. If the proxy reaches Ruumble through the published LAN port, that is the gateway of Ruumble's Docker network (`docker network inspect <network>`, e.g. `"172.26.0.1"`).
 3. **Block Common Exploits** in Nginx Proxy Manager; scanners will try paths like `/js/…` or `/wp-login.php`. Optionally a rate limit in the proxy host's Advanced tab.
-4. **Keep Ruumble and Mumble up to date**, and read the Mumble notice "A browser was paired …": if it was not you, revoke the key under "My keys"; admins see every key in the building maintenance.
+4. **Keep Ruumble and the foundation up to date**, and read the Mumble notice "A browser was paired …": if it was not you, revoke the key under "My keys"; admins see every key in the building maintenance.
 
 **Access lists** in the proxy only fit when everyone comes from known networks: an IP list (LAN, VPN) shuts out everyone else, and behind hairpin NAT even your own LAN shows up with the router's public, often changing address. Basic authentication does not work for Ruumble: the plugin cannot log in to `/ws/plugin`, so the building would stay empty.
 

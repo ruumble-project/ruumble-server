@@ -7,8 +7,8 @@
 # the web UI and service bundles are plain JS, so those stages run on the build platform. Only the
 # runtime dependencies (better-sqlite3 is native) and the final image are built for the target platform.
 #
-# Licence: the service uses Ice for JavaScript (GPL-2.0). The image as a combined work is GPL-2.0 (ADR-0006);
-# the Ruumble source code itself is under BSD-3-Clause.
+# Licence: BSD-3-Clause, like the Ruumble source code. Until 0.43 the service used Ice for JavaScript (GPL-2.0) and the
+# image was GPL-2.0 as a whole (ADR-0006); since 0.50 it talks to the foundation over ConnectRPC.
 
 # Plugin for Windows: cross-compiled with MinGW-w64 (ruumble.dll, TLS via Mbed TLS)
 FROM --platform=linux/amd64 debian:bookworm-slim AS plugin-windows
@@ -66,7 +66,7 @@ FROM node:22-bookworm-slim
 LABEL org.opencontainers.image.title="Ruumble" \
       org.opencontainers.image.description="Mumble server as an office building" \
       org.opencontainers.image.source="https://github.com/ruumble-project/ruumble-server" \
-      org.opencontainers.image.licenses="GPL-2.0-only AND BSD-3-Clause"
+      org.opencontainers.image.licenses="BSD-3-Clause"
 # a build from an untagged commit names itself, e.g. --build-arg BUILD_VERSION="$(git describe --tags --dirty | sed 's/^v//')"
 ARG BUILD_VERSION=""
 ENV NODE_ENV=production WEB_DIST=/app/web DATA_DIR=/data PORT=64080 PLUGIN_BUNDLE_DIR=/app/plugin BUILD_VERSION=$BUILD_VERSION

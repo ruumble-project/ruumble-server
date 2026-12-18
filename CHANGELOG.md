@@ -6,20 +6,27 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ## [Unreleased]
 
+**Ruumble now runs on [Ruumble Foundation](https://github.com/ruumble-project/ruumble-foundation) instead of a Murmur server.** The foundation is the project's own Mumble-compatible voice server: Mumble clients connect to it as to Murmur, and it can run as a cluster of several nodes. The service no longer uses Ice and keeps no data of its own. **Operators must move:** a new setup uses `deploy/compose/foundation-with-ruumble.docker-compose.yml`; an existing Murmur server and its Ruumble service move with [docs/operations/from-murmur.md](docs/operations/from-murmur.md) (channels, permissions, registered users, bans and avatars come over from Murmur's database; pairings, equipment, the task board and the board from the service's data volume at its first start). Mumble clients older than 1.5 can no longer connect. Ruumble 0.43 is the last version for Murmur.
+
+### Removed
+
+- **Murmur and Ice** (operators): `ICE_HOST`, `ICE_PORT`, `ICE_SECRET_READ`, `ICE_SECRET_READ_FILE`, `SERVER_ID`, `RETENTION_DAYS`, `BOARD_QUOTA_MB`, `TUBE_MAIL_MBIT` and `node dist/main.mjs backup` are gone; the Compose templates `mumble-with-ruumble` and `mumble` are replaced by `foundation-with-ruumble`. The board's limits are building settings now (maintenance in the web UI), and backups are the foundation's data volume.
+- **GPL-2.0 for the image** (operators): without Ice the Docker image is BSD-3-Clause like the code (THIRD_PARTY_NOTICES.md).
+
 ### Fixed
 
 - **Docker health check** (operators): asks the address set in `HOST` instead of always 127.0.0.1, so a service listening on one address (a private network's) no longer shows as unhealthy
 
 ### Changed
 
-- **Foundation instead of Ice** (operators, branch `foundation-api`): the service reads the live state from its Ruumble Foundation node over the API socket (`FOUNDATION_SOCKET`, default `/run/ruumble/foundation.sock`) instead of polling Murmur through Ice; `ICE_*` and `SERVER_ID` are gone, `/healthz` reports `foundation` and `lastSnapshot` (site office ADR-0038)
-- **Statuses kept by the foundation** (operators, branch `foundation-api`): set, cleared and expired through the foundation's `StatusService`, and shown from its snapshot; the service no longer writes `statuses.json`. The statuses from production come over with the import at the switch (site office ADR-0038, foundation#7)
-- **Room equipment kept by the foundation** (operators, branch `foundation-api`): changed through the foundation's `EquipmentService`, which checks Mumble's Write permission itself; on its first start with the foundation the service takes `equipment.json` over and renames it to `equipment.json.imported` (site office ADR-0038)
-- **Task board kept by the foundation** (operators, branch `foundation-api`): the foundation holds the rules and decides, clears done requests itself, and reports what happens; the service passes it on to the web UIs and the Mumble logs as before, and takes `taskboard.json` over once at start (renamed to `taskboard.json.imported`; people unknown to the pairing stay behind) (site office ADR-0038)
-- **Board, its files and the building settings kept by the foundation** (operators, branch `foundation-api`): posts, reactions, pins, copies and care go through the foundation, which checks who acts, keeps the files by content hash and runs the cleanup; `RETENTION_DAYS`, `BOARD_QUOTA_MB`, `TUBE_MAIL_MBIT` and `node dist/main.mjs backup` are gone (back up the foundation's data directory) (site office ADR-0038)
-- **Keys of paired browsers kept by the foundation** (operators, branch `foundation-api`): pairing, "last used", the new-key notice and revoking go through the foundation's `PairingService`; a key revoked through any node signs its browsers out everywhere. The service takes `tokens.json` over once at start (renamed to `tokens.json.imported`) and asks web UIs to reconnect until it has (site office ADR-0038)
-- **Avatars from the foundation** (branch `foundation-api`): the service fetches avatars with the foundation's `GetTexture` and again whenever the snapshot names a new hash, so avatars set in Mumble show again (site office ADR-0041)
-- **`/healthz` answers 503 outside the majority** (operators, branch `foundation-api`): as when the foundation is out of reach, so a proxy in front of two services sends everyone to the other one (site office ADR-0039)
+- **Foundation instead of Ice** (operators): the service reads the live state from its Ruumble Foundation node over the API socket (`FOUNDATION_SOCKET`, default `/run/ruumble/foundation.sock`) instead of polling Murmur through Ice; `ICE_*` and `SERVER_ID` are gone, `/healthz` reports `foundation` and `lastSnapshot` (site office ADR-0038)
+- **Statuses kept by the foundation** (operators): set, cleared and expired through the foundation's `StatusService`, and shown from its snapshot; the service no longer writes `statuses.json`. Statuses from before the move are not carried over (site office ADR-0038)
+- **Room equipment kept by the foundation** (operators): changed through the foundation's `EquipmentService`, which checks Mumble's Write permission itself; on its first start with the foundation the service takes `equipment.json` over and renames it to `equipment.json.imported` (site office ADR-0038)
+- **Task board kept by the foundation** (operators): the foundation holds the rules and decides, clears done requests itself, and reports what happens; the service passes it on to the web UIs and the Mumble logs as before, and takes `taskboard.json` over once at start (renamed to `taskboard.json.imported`; people unknown to the pairing stay behind) (site office ADR-0038)
+- **Board, its files and the building settings kept by the foundation** (operators): posts, reactions, pins, copies and care go through the foundation, which checks who acts, keeps the files by content hash and runs the cleanup; `RETENTION_DAYS`, `BOARD_QUOTA_MB`, `TUBE_MAIL_MBIT` and `node dist/main.mjs backup` are gone (back up the foundation's data directory) (site office ADR-0038)
+- **Keys of paired browsers kept by the foundation** (operators): pairing, "last used", the new-key notice and revoking go through the foundation's `PairingService`; a key revoked through any node signs its browsers out everywhere. The service takes `tokens.json` over once at start (renamed to `tokens.json.imported`) and asks web UIs to reconnect until it has (site office ADR-0038)
+- **Avatars from the foundation**: the service fetches avatars with the foundation's `GetTexture` and again whenever the snapshot names a new hash, so avatars set in Mumble show again (site office ADR-0041)
+- **`/healthz` answers 503 outside the majority** (operators): as when the foundation is out of reach, so a proxy in front of two services sends everyone to the other one (site office ADR-0039)
 
 ## [0.43.0] - 2026-12-16
 

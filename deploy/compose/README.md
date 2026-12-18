@@ -2,8 +2,8 @@
 
 | File | Use it for |
 |---|---|
-| `mumble-with-ruumble.docker-compose.yml` | **A new setup:** Mumble server and Ruumble in one file |
-| `ruumble.docker-compose.yml` | Adding Ruumble to an **existing** Mumble container (joins its network `mumble-network`) |
-| `mumble.docker-compose.yml` | Example of an existing Mumble container prepared for Ruumble: Ice only inside the Docker network, two secrets, a named volume |
+| `foundation-with-ruumble.docker-compose.yml` | **A new setup:** Ruumble Foundation (the voice server) and Ruumble in one file; prepare it with `setup.sh` |
+| `ruumble.docker-compose.yml` | Ruumble next to a Ruumble Foundation node that runs on its own (its own Compose file, a cluster node) |
 
-The guide for these: [docs/operations.md](../../docs/operations.md).
+The guide for these: [docs/operations.md](../../docs/operations.md). Moving from a Murmur server:
+[docs/operations/from-murmur.md](../../docs/operations/from-murmur.md).
