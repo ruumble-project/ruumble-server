@@ -40,7 +40,7 @@ function adminIdentity() {
 
 class Bot {
   constructor(name, { host = "127.0.0.1", port = 64738, identity } = {}) {
-    Object.assign(this, { name, host, port, session: null, channels: new Map(), channelStates: new Map(), pings: [], waiters: [] });
+    Object.assign(this, { name, host, port, session: null, channels: new Map(), channelStates: new Map(), users: new Map(), pings: [], waiters: [] });
     this.identity = identity ?? certFor(name);
   }
 
@@ -87,6 +87,7 @@ class Bot {
     if (type === "PermissionDenied") this.lastDenied = m;
     if (type === "ChannelState") this.channelStates.set(m.channelId, { ...this.channelStates.get(m.channelId), ...T.ChannelState.toObject(m) });
     if (type === "ChannelRemove") this.channelStates.delete(m.channelId);
+    if (type === "UserState" && m.session) this.users.set(m.session, { ...this.users.get(m.session), ...T.UserState.toObject(m) });
     for (const w of [...this.waiters]) if (w.pred()) { clearTimeout(w.timer); this.waiters = this.waiters.filter((x) => x !== w); w.resolve(); }
   }
 

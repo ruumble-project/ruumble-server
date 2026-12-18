@@ -10,3 +10,7 @@
 -->
 
 Changes marked ![server update](https://img.shields.io/badge/-server%20update-e67e22) reach you once the Ruumble server you use is updated.
+
+## Fixed
+
+- Avatars you set in Mumble show in the building again, next to your name and in the floor plan. ![server update](https://img.shields.io/badge/-server%20update-e67e22)

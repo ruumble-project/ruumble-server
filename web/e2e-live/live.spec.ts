@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { gotoFloor, userMenu } from "../e2e/topbar.ts";
-import { solidPng } from "./mumble-admin.ts";
+import { loadBot, solidPng } from "./mumble-admin.ts";
 
 const root = new URL("../../", import.meta.url).pathname;
 /** `bridgeUrl = ""`: no fixed address, the plugin reads it from the root description (ADR-0010) */
@@ -202,7 +202,32 @@ test.describe.serial(`Live with Mumble client (${distro})`, () => {
   });
 
   test("avatar from Mumble appears (AP9)", async () => {
-    test.skip(true, "The foundation keeps no avatars until the blob store comes (site office ADR-0036); Ruumble shows initials");
+    // the test admin registers a bot, which sets its avatar itself (like a Mumble client via "Change avatar");
+    // the foundation keeps it with the registration (site office ADR-0041)
+    const { Bot, adminIdentity } = loadBot();
+    const admin = new Bot("AvatarAdmin", { identity: adminIdentity() });
+    await admin.connect();
+    const robo = new Bot(`Robo${Date.now() % 100000}`);
+    await robo.connect();
+    admin.send("UserState", { session: robo.session, userId: 0 });
+    await robo.until(() => robo.users.get(robo.session)?.userId != null);
+    const userId = robo.users.get(robo.session).userId as number;
+    robo.send("UserState", { session: robo.session, texture: solidPng(64, [230, 120, 20]) });
+    try {
+      await gotoFloor(page, /^Lobby: Cafeteria/);
+      const img = page.getByRole("button", { name: /^Cafeteria/ }).locator("img");
+      await expect(img).toBeVisible({ timeout: 20_000 });
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth), { timeout: 5000 }).toBe(64);
+      const res = await page.request.get((await img.getAttribute("src")) as string);
+      expect(res.headers()["content-type"]).toBe("image/png");
+      // no pairing, no image
+      const anon = await page.context().browser()!.newContext();
+      expect((await anon.request.get(`http://127.0.0.1:64080/avatar/${userId}`)).status()).toBe(401);
+      await anon.close();
+    } finally {
+      robo.close();
+      admin.close();
+    }
   });
 
   test("without pairing: notice instead of the building", async ({ browser }) => {

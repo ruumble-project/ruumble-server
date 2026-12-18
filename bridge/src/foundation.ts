@@ -37,6 +37,8 @@ export interface ServerState {
   taskRequests: FoundationTaskRequest[];
   /** every key of a paired browser, by the SHA-256 of its token (pairing.ts reads them) */
   keys: FoundationKey[];
+  /** registered user id → hash of their avatar ("" without one), so the avatar cache fetches changed ones */
+  textureHashes: Map<number, string>;
 }
 
 /** What the rest of the service asks about sessions; answered from the latest snapshot. */
@@ -45,7 +47,7 @@ export interface LiveSource {
   certHash(session: number): Promise<string | null>;
   /** Write permission (Mumble's) on a channel, e.g. for deleting other people's board posts (ADR-0011) */
   canWrite(session: number, channelId: number): Promise<boolean>;
-  /** avatar image of a registered user, `null` without one; the foundation keeps none yet (site office ADR-0036) */
+  /** avatar image of a registered user, `null` without one (site office ADR-0041) */
   texture(userId: number): Promise<Uint8Array | null>;
 }
 
@@ -118,6 +120,7 @@ export function stateOf(snap: Snapshot): ServerState {
     statuses,
     taskRequests: snap.taskRequests,
     keys: snap.keys,
+    textureHashes: new Map(snap.users.flatMap((u) => (u.userId === undefined ? [] : [[u.userId, u.textureHash] as const]))),
     equipment: Object.fromEntries(snap.equipment.flatMap((c) => {
       const e = equipmentOf(c.equipment);
       return e ? [[String(c.channelId), e]] : [];
@@ -234,7 +237,9 @@ export class FoundationLive implements LiveSource {
     return !!this.snap?.users.find((u) => u.session === session)?.permissions?.writeGranted.includes(channelId);
   }
 
-  async texture(_userId: number): Promise<Uint8Array | null> {
-    return null;
+  /** a registered user's avatar, from the node's store (ADR-0041); null without one */
+  async texture(userId: number): Promise<Uint8Array | null> {
+    const res = await this.client.getTexture({ userId });
+    return res.texture.length > 0 ? res.texture : null;
   }
 }

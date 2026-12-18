@@ -104,7 +104,7 @@ const source: FoundationLive = new FoundationLive({
   onChange: (state) => {
     lastSnapshot = Date.now();
     lastError = null;
-    avatars.sync(state.users.flatMap((u) => (u.userId === null ? [] : [u.userId])));
+    avatars.sync(state.users.flatMap((u) => (u.userId === null ? [] : [u.userId])), (id) => state.textureHashes.get(id));
     hub.setState(state);
     if (pairing.ready) hub.keysPresent(pairing.keyIds());
   },

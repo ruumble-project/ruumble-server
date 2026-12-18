@@ -17,98 +17,112 @@ import { file_ruumble_foundation_v1_taskboard } from "./taskboard_pb.js";
  * Describes the file ruumble/foundation/v1/live.proto.
  */
 export const file_ruumble_foundation_v1_live = /*@__PURE__*/
-  fileDesc("CiBydXVtYmxlL2ZvdW5kYXRpb24vdjEvbGl2ZS5wcm90bxIVcnV1bWJsZS5mb3VuZGF0aW9uLnYxIjsKDFdhdGNoUmVxdWVzdBIrCgVhY3RvchgBIAEoCzIcLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5BY3RvciLgAgoNV2F0Y2hSZXNwb25zZRIxCghwb3NpdGlvbhgBIAEoCzIfLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5Qb3NpdGlvbhIzCghzbmFwc2hvdBgCIAEoCzIfLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5TbmFwc2hvdEgAEjgKC2JvYXJkX2V2ZW50GAMgASgLMiEucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkJvYXJkRXZlbnRIABIxCgd0YWxraW5nGAQgASgLMh4ucnV1bWJsZS5mb3VuZGF0aW9uLnYxLlRhbGtpbmdIABIzCghkZWxpdmVyeRgFIAEoCzIfLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5EZWxpdmVyeUgAEjYKCnRhc2tfZXZlbnQYBiABKAsyIC5ydXVtYmxlLmZvdW5kYXRpb24udjEuVGFza0V2ZW50SABCBwoFZXZlbnRKBAgHEAgiwgIKCFNuYXBzaG90EjEKBnNlcnZlchgBIAEoCzIhLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5TZXJ2ZXJJbmZvEjAKCGNoYW5uZWxzGAIgAygLMh4ucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkNoYW5uZWwSKgoFdXNlcnMYAyADKAsyGy5ydXVtYmxlLmZvdW5kYXRpb24udjEuVXNlchI6CgllcXVpcG1lbnQYBCADKAsyJy5ydXVtYmxlLmZvdW5kYXRpb24udjEuQ2hhbm5lbEVxdWlwbWVudBI5Cg10YXNrX3JlcXVlc3RzGAUgAygLMiIucnV1bWJsZS5mb3VuZGF0aW9uLnYxLlRhc2tSZXF1ZXN0Ei4KBGtleXMYBiADKAsyIC5ydXVtYmxlLmZvdW5kYXRpb24udjEuRGV2aWNlS2V5IisKClNlcnZlckluZm8SDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJIowBCgdDaGFubmVsEgoKAmlkGAEgASgNEhMKBnBhcmVudBgCIAEoDUgAiAEBEgwKBG5hbWUYAyABKAkSEAoIcG9zaXRpb24YBCABKAUSDQoFbGlua3MYBSADKA0SEQoJdGVtcG9yYXJ5GAYgASgIEhMKC2Rlc2NyaXB0aW9uGAcgASgJQgkKB19wYXJlbnQirwMKBFVzZXISDwoHc2Vzc2lvbhgBIAEoDRIRCgljZXJ0X2hhc2gYAiABKAkSFAoHdXNlcl9pZBgDIAEoDUgAiAEBEgwKBG5hbWUYBCABKAkSEgoKY2hhbm5lbF9pZBgFIAEoDRIMCgRtdXRlGAYgASgIEgwKBGRlYWYYByABKAgSEAoIc3VwcHJlc3MYCCABKAgSEQoJc2VsZl9tdXRlGAkgASgIEhEKCXNlbGZfZGVhZhgKIAEoCBIYChBwcmlvcml0eV9zcGVha2VyGAsgASgIEhEKCXJlY29yZGluZxgMIAEoCBIdChVsaXN0ZW5pbmdfY2hhbm5lbF9pZHMYDSADKA0SDwoHYWRkcmVzcxgOIAEoDBIUCgxpZGxlX21pbnV0ZXMYDyABKA0SDAoEbm9kZRgQIAEoDRI3CgtwZXJtaXNzaW9ucxgRIAEoCzIiLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5QZXJtaXNzaW9ucxIxCgZzdGF0dXMYEiABKAsyIS5ydXVtYmxlLmZvdW5kYXRpb24udjEuVXNlclN0YXR1c0IKCghfdXNlcl9pZCJlCgtQZXJtaXNzaW9ucxIUCgxlbnRlcl9kZW5pZWQYASADKA0SFQoNbGlzdGVuX2RlbmllZBgCIAMoDRISCgp3cml0ZV9yb290GAMgASgIEhUKDXdyaXRlX2dyYW50ZWQYBCADKA0iKwoHVGFsa2luZxIPCgdzZXNzaW9uGAEgASgNEg8KB3RhbGtpbmcYAiABKAgipQEKCERlbGl2ZXJ5EgoKAmlkGAEgASgJEhYKDmZyb21fY2VydF9oYXNoGAIgASgJEj4KDmRpcmVjdF9tZXNzYWdlGAMgASgLMiQucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkRpcmVjdE1lc3NhZ2VIABItCgVudWRnZRgEIAEoCzIcLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5OdWRnZUgAQgYKBGJvZHkiHQoNRGlyZWN0TWVzc2FnZRIMCgR0ZXh0GAEgASgJIhsKBU51ZGdlEhIKCmNoYW5uZWxfaWQYASABKA0ixQEKDFJlbGF5UmVxdWVzdBIrCgVhY3RvchgBIAEoCzIcLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5BY3RvchIRCgl0b19wZXJzb24YAiABKAkSPgoOZGlyZWN0X21lc3NhZ2UYAyABKAsyJC5ydXVtYmxlLmZvdW5kYXRpb24udjEuRGlyZWN0TWVzc2FnZUgAEi0KBW51ZGdlGAQgASgLMhwucnV1bWJsZS5mb3VuZGF0aW9uLnYxLk51ZGdlSABCBgoEYm9keSIiCg1SZWxheVJlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCDK3AQoLTGl2ZVNlcnZpY2USVAoFV2F0Y2gSIy5ydXVtYmxlLmZvdW5kYXRpb24udjEuV2F0Y2hSZXF1ZXN0GiQucnV1bWJsZS5mb3VuZGF0aW9uLnYxLldhdGNoUmVzcG9uc2UwARJSCgVSZWxheRIjLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5SZWxheVJlcXVlc3QaJC5ydXVtYmxlLmZvdW5kYXRpb24udjEuUmVsYXlSZXNwb25zZWIGcHJvdG8z", [file_ruumble_foundation_v1_board, file_ruumble_foundation_v1_common, file_ruumble_foundation_v1_equipment, file_ruumble_foundation_v1_pairing, file_ruumble_foundation_v1_status, file_ruumble_foundation_v1_taskboard]);
+  fileDesc("CiBydXVtYmxlL2ZvdW5kYXRpb24vdjEvbGl2ZS5wcm90bxIVcnV1bWJsZS5mb3VuZGF0aW9uLnYxIiQKEUdldFRleHR1cmVSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKA0iJQoSR2V0VGV4dHVyZVJlc3BvbnNlEg8KB3RleHR1cmUYASABKAwiOwoMV2F0Y2hSZXF1ZXN0EisKBWFjdG9yGAEgASgLMhwucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkFjdG9yIuACCg1XYXRjaFJlc3BvbnNlEjEKCHBvc2l0aW9uGAEgASgLMh8ucnV1bWJsZS5mb3VuZGF0aW9uLnYxLlBvc2l0aW9uEjMKCHNuYXBzaG90GAIgASgLMh8ucnV1bWJsZS5mb3VuZGF0aW9uLnYxLlNuYXBzaG90SAASOAoLYm9hcmRfZXZlbnQYAyABKAsyIS5ydXVtYmxlLmZvdW5kYXRpb24udjEuQm9hcmRFdmVudEgAEjEKB3RhbGtpbmcYBCABKAsyHi5ydXVtYmxlLmZvdW5kYXRpb24udjEuVGFsa2luZ0gAEjMKCGRlbGl2ZXJ5GAUgASgLMh8ucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkRlbGl2ZXJ5SAASNgoKdGFza19ldmVudBgGIAEoCzIgLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5UYXNrRXZlbnRIAEIHCgVldmVudEoECAcQCCLCAgoIU25hcHNob3QSMQoGc2VydmVyGAEgASgLMiEucnV1bWJsZS5mb3VuZGF0aW9uLnYxLlNlcnZlckluZm8SMAoIY2hhbm5lbHMYAiADKAsyHi5ydXVtYmxlLmZvdW5kYXRpb24udjEuQ2hhbm5lbBIqCgV1c2VycxgDIAMoCzIbLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5Vc2VyEjoKCWVxdWlwbWVudBgEIAMoCzInLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5DaGFubmVsRXF1aXBtZW50EjkKDXRhc2tfcmVxdWVzdHMYBSADKAsyIi5ydXVtYmxlLmZvdW5kYXRpb24udjEuVGFza1JlcXVlc3QSLgoEa2V5cxgGIAMoCzIgLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5EZXZpY2VLZXkiKwoKU2VydmVySW5mbxIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAkijAEKB0NoYW5uZWwSCgoCaWQYASABKA0SEwoGcGFyZW50GAIgASgNSACIAQESDAoEbmFtZRgDIAEoCRIQCghwb3NpdGlvbhgEIAEoBRINCgVsaW5rcxgFIAMoDRIRCgl0ZW1wb3JhcnkYBiABKAgSEwoLZGVzY3JpcHRpb24YByABKAlCCQoHX3BhcmVudCLFAwoEVXNlchIPCgdzZXNzaW9uGAEgASgNEhEKCWNlcnRfaGFzaBgCIAEoCRIUCgd1c2VyX2lkGAMgASgNSACIAQESDAoEbmFtZRgEIAEoCRISCgpjaGFubmVsX2lkGAUgASgNEgwKBG11dGUYBiABKAgSDAoEZGVhZhgHIAEoCBIQCghzdXBwcmVzcxgIIAEoCBIRCglzZWxmX211dGUYCSABKAgSEQoJc2VsZl9kZWFmGAogASgIEhgKEHByaW9yaXR5X3NwZWFrZXIYCyABKAgSEQoJcmVjb3JkaW5nGAwgASgIEh0KFWxpc3RlbmluZ19jaGFubmVsX2lkcxgNIAMoDRIPCgdhZGRyZXNzGA4gASgMEhQKDGlkbGVfbWludXRlcxgPIAEoDRIMCgRub2RlGBAgASgNEjcKC3Blcm1pc3Npb25zGBEgASgLMiIucnV1bWJsZS5mb3VuZGF0aW9uLnYxLlBlcm1pc3Npb25zEjEKBnN0YXR1cxgSIAEoCzIhLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5Vc2VyU3RhdHVzEhQKDHRleHR1cmVfaGFzaBgTIAEoCUIKCghfdXNlcl9pZCJlCgtQZXJtaXNzaW9ucxIUCgxlbnRlcl9kZW5pZWQYASADKA0SFQoNbGlzdGVuX2RlbmllZBgCIAMoDRISCgp3cml0ZV9yb290GAMgASgIEhUKDXdyaXRlX2dyYW50ZWQYBCADKA0iKwoHVGFsa2luZxIPCgdzZXNzaW9uGAEgASgNEg8KB3RhbGtpbmcYAiABKAgipQEKCERlbGl2ZXJ5EgoKAmlkGAEgASgJEhYKDmZyb21fY2VydF9oYXNoGAIgASgJEj4KDmRpcmVjdF9tZXNzYWdlGAMgASgLMiQucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkRpcmVjdE1lc3NhZ2VIABItCgVudWRnZRgEIAEoCzIcLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5OdWRnZUgAQgYKBGJvZHkiHQoNRGlyZWN0TWVzc2FnZRIMCgR0ZXh0GAEgASgJIhsKBU51ZGdlEhIKCmNoYW5uZWxfaWQYASABKA0ixQEKDFJlbGF5UmVxdWVzdBIrCgVhY3RvchgBIAEoCzIcLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5BY3RvchIRCgl0b19wZXJzb24YAiABKAkSPgoOZGlyZWN0X21lc3NhZ2UYAyABKAsyJC5ydXVtYmxlLmZvdW5kYXRpb24udjEuRGlyZWN0TWVzc2FnZUgAEi0KBW51ZGdlGAQgASgLMhwucnV1bWJsZS5mb3VuZGF0aW9uLnYxLk51ZGdlSABCBgoEYm9keSIiCg1SZWxheVJlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCDKaAgoLTGl2ZVNlcnZpY2USVAoFV2F0Y2gSIy5ydXVtYmxlLmZvdW5kYXRpb24udjEuV2F0Y2hSZXF1ZXN0GiQucnV1bWJsZS5mb3VuZGF0aW9uLnYxLldhdGNoUmVzcG9uc2UwARJSCgVSZWxheRIjLnJ1dW1ibGUuZm91bmRhdGlvbi52MS5SZWxheVJlcXVlc3QaJC5ydXVtYmxlLmZvdW5kYXRpb24udjEuUmVsYXlSZXNwb25zZRJhCgpHZXRUZXh0dXJlEigucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkdldFRleHR1cmVSZXF1ZXN0GikucnV1bWJsZS5mb3VuZGF0aW9uLnYxLkdldFRleHR1cmVSZXNwb25zZWIGcHJvdG8z", [file_ruumble_foundation_v1_board, file_ruumble_foundation_v1_common, file_ruumble_foundation_v1_equipment, file_ruumble_foundation_v1_pairing, file_ruumble_foundation_v1_status, file_ruumble_foundation_v1_taskboard]);
+
+/**
+ * Describes the message ruumble.foundation.v1.GetTextureRequest.
+ * Use `create(GetTextureRequestSchema)` to create a new message.
+ */
+export const GetTextureRequestSchema = /*@__PURE__*/
+  messageDesc(file_ruumble_foundation_v1_live, 0);
+
+/**
+ * Describes the message ruumble.foundation.v1.GetTextureResponse.
+ * Use `create(GetTextureResponseSchema)` to create a new message.
+ */
+export const GetTextureResponseSchema = /*@__PURE__*/
+  messageDesc(file_ruumble_foundation_v1_live, 1);
 
 /**
  * Describes the message ruumble.foundation.v1.WatchRequest.
  * Use `create(WatchRequestSchema)` to create a new message.
  */
 export const WatchRequestSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 0);
+  messageDesc(file_ruumble_foundation_v1_live, 2);
 
 /**
  * Describes the message ruumble.foundation.v1.WatchResponse.
  * Use `create(WatchResponseSchema)` to create a new message.
  */
 export const WatchResponseSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 1);
+  messageDesc(file_ruumble_foundation_v1_live, 3);
 
 /**
  * Describes the message ruumble.foundation.v1.Snapshot.
  * Use `create(SnapshotSchema)` to create a new message.
  */
 export const SnapshotSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 2);
+  messageDesc(file_ruumble_foundation_v1_live, 4);
 
 /**
  * Describes the message ruumble.foundation.v1.ServerInfo.
  * Use `create(ServerInfoSchema)` to create a new message.
  */
 export const ServerInfoSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 3);
+  messageDesc(file_ruumble_foundation_v1_live, 5);
 
 /**
  * Describes the message ruumble.foundation.v1.Channel.
  * Use `create(ChannelSchema)` to create a new message.
  */
 export const ChannelSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 4);
+  messageDesc(file_ruumble_foundation_v1_live, 6);
 
 /**
  * Describes the message ruumble.foundation.v1.User.
  * Use `create(UserSchema)` to create a new message.
  */
 export const UserSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 5);
+  messageDesc(file_ruumble_foundation_v1_live, 7);
 
 /**
  * Describes the message ruumble.foundation.v1.Permissions.
  * Use `create(PermissionsSchema)` to create a new message.
  */
 export const PermissionsSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 6);
+  messageDesc(file_ruumble_foundation_v1_live, 8);
 
 /**
  * Describes the message ruumble.foundation.v1.Talking.
  * Use `create(TalkingSchema)` to create a new message.
  */
 export const TalkingSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 7);
+  messageDesc(file_ruumble_foundation_v1_live, 9);
 
 /**
  * Describes the message ruumble.foundation.v1.Delivery.
  * Use `create(DeliverySchema)` to create a new message.
  */
 export const DeliverySchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 8);
+  messageDesc(file_ruumble_foundation_v1_live, 10);
 
 /**
  * Describes the message ruumble.foundation.v1.DirectMessage.
  * Use `create(DirectMessageSchema)` to create a new message.
  */
 export const DirectMessageSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 9);
+  messageDesc(file_ruumble_foundation_v1_live, 11);
 
 /**
  * Describes the message ruumble.foundation.v1.Nudge.
  * Use `create(NudgeSchema)` to create a new message.
  */
 export const NudgeSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 10);
+  messageDesc(file_ruumble_foundation_v1_live, 12);
 
 /**
  * Describes the message ruumble.foundation.v1.RelayRequest.
  * Use `create(RelayRequestSchema)` to create a new message.
  */
 export const RelayRequestSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 11);
+  messageDesc(file_ruumble_foundation_v1_live, 13);
 
 /**
  * Describes the message ruumble.foundation.v1.RelayResponse.
  * Use `create(RelayResponseSchema)` to create a new message.
  */
 export const RelayResponseSchema = /*@__PURE__*/
-  messageDesc(file_ruumble_foundation_v1_live, 12);
+  messageDesc(file_ruumble_foundation_v1_live, 14);
 
 /**
  * @generated from service ruumble.foundation.v1.LiveService

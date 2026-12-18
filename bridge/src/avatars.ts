@@ -1,6 +1,7 @@
 /**
- * Avatar cache (AP9): images of registered users via Ice getTexture, in memory only.
- * Ice reports no changes, so they are re-fetched periodically and versioned by a hash.
+ * Avatar cache (AP9): images of registered users from the foundation (LiveService.GetTexture, site office ADR-0041),
+ * in memory only. The snapshot names each avatar's hash, so an image is fetched again when it changes; besides that,
+ * images are re-fetched now and then and versioned by their own hash.
  */
 import { createHash } from "node:crypto";
 import { detectImage } from "./board/media.ts";
@@ -25,6 +26,8 @@ export interface AvatarOptions {
 
 interface Entry {
   avatar: Avatar | null;
+  /** the hash the snapshot named when the image was fetched; a different one fetches it again */
+  source?: string;
   fetchedAt: number;
   lastSeen: number;
   pending: boolean;
@@ -38,14 +41,22 @@ export class AvatarCache {
     this.opts = { refreshMs: 5 * 60_000, forgetMs: 60 * 60_000, now: Date.now, ...opts };
   }
 
-  /** reconcile with the currently present registered users; fetches new and stale images in the background */
-  sync(userIds: Iterable<number>): void {
+  /**
+   * reconcile with the currently present registered users; fetches new, changed (`sourceOf`: the hash the snapshot
+   * names) and stale images in the background
+   */
+  sync(userIds: Iterable<number>, sourceOf: (userId: number) => string | undefined = () => undefined): void {
     const now = this.opts.now();
     for (const id of userIds) {
       const e = this.entries.get(id) ?? { avatar: null, fetchedAt: Number.NEGATIVE_INFINITY, lastSeen: now, pending: false }; // never loaded yet
       e.lastSeen = now;
       this.entries.set(id, e);
-      if (!e.pending && now - e.fetchedAt >= this.opts.refreshMs) void this.load(id, e);
+      const source = sourceOf(id);
+      const changed = source !== undefined && source !== e.source;
+      if (!e.pending && (changed || now - e.fetchedAt >= this.opts.refreshMs)) {
+        e.source = source;
+        void this.load(id, e);
+      }
     }
     for (const [id, e] of this.entries) if (now - e.lastSeen > this.opts.forgetMs) this.entries.delete(id);
   }

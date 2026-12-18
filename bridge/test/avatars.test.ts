@@ -68,3 +68,26 @@ describe("AvatarCache", () => {
     expect(s.cache.version(4)).toBeNull();
   });
 });
+
+describe("AvatarCache with the snapshot's hashes (ADR-0041)", () => {
+  it("fetches again when the hash the snapshot names changes, not before the refresh otherwise", async () => {
+    const images: Record<number, Uint8Array | null> = { 1: PNG };
+    const calls: number[] = [];
+    let changes = 0;
+    const cache = new AvatarCache({ fetch: async (id) => { calls.push(id); return images[id] ?? null; }, onChange: () => changes++, refreshMs: 60_000, now: () => 0 });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    let hash = "aaa";
+    cache.sync([1], () => hash);
+    await settle();
+    cache.sync([1], () => hash);
+    await settle();
+    expect(calls).toEqual([1]);
+    images[1] = JPEG;
+    hash = "bbb";
+    cache.sync([1], () => hash);
+    await settle();
+    expect(calls).toEqual([1, 1]);
+    expect(cache.get(1)?.mime).toBe("image/jpeg");
+    expect(changes).toBe(2);
+  });
+});

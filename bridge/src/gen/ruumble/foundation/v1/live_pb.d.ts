@@ -20,6 +20,41 @@ import type { UserStatus } from "./status_pb.js";
 export declare const file_ruumble_foundation_v1_live: GenFile;
 
 /**
+ * @generated from message ruumble.foundation.v1.GetTextureRequest
+ */
+export declare type GetTextureRequest = Message<"ruumble.foundation.v1.GetTextureRequest"> & {
+  /**
+   * @generated from field: uint32 user_id = 1;
+   */
+  userId: number;
+};
+
+/**
+ * Describes the message ruumble.foundation.v1.GetTextureRequest.
+ * Use `create(GetTextureRequestSchema)` to create a new message.
+ */
+export declare const GetTextureRequestSchema: GenMessage<GetTextureRequest>;
+
+/**
+ * @generated from message ruumble.foundation.v1.GetTextureResponse
+ */
+export declare type GetTextureResponse = Message<"ruumble.foundation.v1.GetTextureResponse"> & {
+  /**
+   * The image file's bytes as the client sent them (PNG, JPEG or GIF; very old avatars may be a compressed raw
+   * image, spec/rules/mumble-textures.md 4.3). Empty: no avatar.
+   *
+   * @generated from field: bytes texture = 1;
+   */
+  texture: Uint8Array;
+};
+
+/**
+ * Describes the message ruumble.foundation.v1.GetTextureResponse.
+ * Use `create(GetTextureResponseSchema)` to create a new message.
+ */
+export declare const GetTextureResponseSchema: GenMessage<GetTextureResponse>;
+
+/**
  * @generated from message ruumble.foundation.v1.WatchRequest
  */
 export declare type WatchRequest = Message<"ruumble.foundation.v1.WatchRequest"> & {
@@ -327,6 +362,13 @@ export declare type User = Message<"ruumble.foundation.v1.User"> & {
    * @generated from field: ruumble.foundation.v1.UserStatus status = 18;
    */
   status?: UserStatus | undefined;
+
+  /**
+   * SHA-1 of a registered user's avatar, hex; empty without one or for unregistered users (ADR-0041).
+   *
+   * @generated from field: string texture_hash = 19;
+   */
+  textureHash: string;
 };
 
 /**
@@ -550,6 +592,16 @@ export declare const LiveService: GenService<{
     methodKind: "unary";
     input: typeof RelayRequestSchema;
     output: typeof RelayResponseSchema;
+  },
+  /**
+   * The avatar of a registered user (ADR-0041), served by the local node from the store; empty when none.
+   *
+   * @generated from rpc ruumble.foundation.v1.LiveService.GetTexture
+   */
+  getTexture: {
+    methodKind: "unary";
+    input: typeof GetTextureRequestSchema;
+    output: typeof GetTextureResponseSchema;
   },
 }>;
 

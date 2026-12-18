@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { deflateSync } from "node:zlib";
 
 /** test bot from tools/live-test (Mumble protocol in Node), e.g. to set an avatar as a registered user */
-export function loadBot(): { Bot: new (name: string) => any } {
+export function loadBot(): { Bot: new (name: string, opts?: { identity?: unknown }) => any; adminIdentity: () => unknown } {
   return createRequire(new URL("../../tools/live-test/package.json", import.meta.url))("./src/bot.cjs");
 }
 
