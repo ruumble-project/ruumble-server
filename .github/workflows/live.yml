@@ -1,8 +1,7 @@
 name: Live tests
 
-# A Ruumble Foundation node and headless Mumble clients with the Ruumble plugin (web/e2e-live), on the branch
-# foundation-api (site office ADR-0038). The schedule only runs on main, so on the branch the workflow is started by
-# hand: gh workflow run live.yml --ref foundation-api [-f foundation=<ref>]
+# A Ruumble Foundation node and headless Mumble clients with the Ruumble plugin (web/e2e-live), site office ADR-0038.
+# Weekly on main, and by hand: gh workflow run live.yml [-f foundation=<ref>]
 on:
   schedule:
     - cron: "43 5 * * 2"

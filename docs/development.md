@@ -98,7 +98,7 @@ The web UI, the plugin and the board notices speak German and English.
 
 ## Local stack with a foundation node
 
-On the branch `foundation-api` (site office ADR-0038), `deploy/local/` starts a Ruumble Foundation node, built from
+Since 0.50 (site office ADR-0038), `deploy/local/` starts a Ruumble Foundation node, built from
 its repo, and the Ruumble service, which reads the node through its API socket. The foundation trusts a fixed
 **test** admin (`tools/live-test/admin/`, key in the repo), and `setup.cjs` builds the test building as that admin
 over the Mumble protocol:
@@ -138,9 +138,8 @@ Voice goes over UDP (foundation#5), so the test for two clients expects Ben to b
 maps the UDP port as well. The avatar test registers a bot as the test admin and checks that its avatar reaches the web UI (site office ADR-0041).
 
 On GitHub the live tests run as the workflow `.github/workflows/live.yml` with Ubuntu and Debian clients (Fedora's
-Mumble 1.4 is older than the foundation accepts, site office ADR-0030); on
-the branch it is started by hand: `gh workflow run live.yml --ref foundation-api` (input `foundation` for another
-foundation ref).
+Mumble 1.4 is older than the foundation accepts, site office ADR-0030); weekly on `main`
+and by hand: `gh workflow run live.yml` (input `foundation` for another foundation ref).
 
 ## Updating the Mumble interfaces
 
