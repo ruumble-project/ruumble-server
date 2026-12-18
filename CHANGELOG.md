@@ -6,6 +6,10 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ## [Unreleased]
 
+### Fixed
+
+- **Docker health check** (operators): asks the address set in `HOST` instead of always 127.0.0.1, so a service listening on one address (a private network's) no longer shows as unhealthy
+
 ## [0.43.0] - 2026-12-16
 
 ### Added

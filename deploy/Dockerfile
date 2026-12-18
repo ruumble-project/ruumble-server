@@ -81,5 +81,6 @@ RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data
 EXPOSE 64080
-HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:64080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+# asks the address the service listens on: HOST may be one address (e.g. a private network's), not 0.0.0.0
+HEALTHCHECK --interval=30s --timeout=5s CMD node -e "const h=process.env.HOST||'';const a=h===''||h==='0.0.0.0'||h==='::'?'127.0.0.1':h.includes(':')?'['+h+']':h;fetch('http://'+a+':'+(process.env.PORT||64080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/main.mjs"]
