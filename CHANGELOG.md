@@ -6,6 +6,8 @@ All notable changes to Ruumble. The service and the web UI share one version; th
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-18
+
 **Ruumble now runs on [Ruumble Foundation](https://github.com/ruumble-project/ruumble-foundation) instead of a Murmur server.** The foundation is the project's own Mumble-compatible voice server: Mumble clients connect to it as to Murmur, and it can run as a cluster of several nodes. The service no longer uses Ice and keeps no data of its own. **Operators must move:** a new setup uses `deploy/compose/foundation-with-ruumble.docker-compose.yml`; an existing Murmur server and its Ruumble service move with [docs/operations/from-murmur.md](docs/operations/from-murmur.md) (channels, permissions, registered users, bans and avatars come over from Murmur's database; pairings, equipment, the task board and the board from the service's data volume at its first start). Mumble clients older than 1.5 can no longer connect. Ruumble 0.43 is the last version for Murmur.
 
 ### Removed
@@ -624,6 +626,7 @@ Plugin 0.1.0 to 0.2.0.
 - Real Mumble avatars and presence (quiet, away, recording).
 - Docker image with the plugin bundle served under `/download`.
 
+[0.50.0]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.50.0
 [0.43.0]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.43.0
 [0.42.2]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.2
 [0.42.1]: https://github.com/ruumble-project/ruumble-server/releases/tag/v0.42.1

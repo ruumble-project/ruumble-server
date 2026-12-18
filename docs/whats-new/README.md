@@ -6,6 +6,7 @@ In Ruumble, "What's new" in the user menu (the name badge at the top right) open
 **Coming next:** [what is new since the last release](next.md), growing until the next version is out.
 
 <!-- versions: tools/release.sh adds a line here for every release with a page -->
+- [0.50.0](0.50.0.md) · 18 December 2026 · A server of our own
 - [0.43.0](0.43.0.md) · 16 December 2026 · Know where a received file went, One sidebar for the board, the task board and Ruumble in a box, A quiet cafeteria
 - [0.42.2](0.42.2.md) · 24 November 2026
 - [0.42.1](0.42.1.md) · 23 November 2026

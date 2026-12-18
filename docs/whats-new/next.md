@@ -10,13 +10,3 @@
 -->
 
 Changes marked ![server update](https://img.shields.io/badge/-server%20update-e67e22) reach you once the Ruumble server you use is updated.
-
-## Better ![server update](https://img.shields.io/badge/-server%20update-e67e22)
-
-### A server of our own
-
-Ruumble now brings its own voice server instead of using Mumble's. You still talk through your Mumble client as before. The new server can run on several machines at once, so if one of them goes down, your Mumble client reconnects to another one by itself. It needs Mumble 1.5 or newer: if your Mumble is older, update it.
-
-## Fixed
-
-- Avatars you set in Mumble show in the building again, next to your name and in the floor plan. ![server update](https://img.shields.io/badge/-server%20update-e67e22)
